@@ -4,7 +4,7 @@ Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serve
 
 This repository holds Terraform and OpenTofu modules that deploy a Scalr serverless agent pool on [AWS](aws/README.md) or [Azure](azure/README.md).
 
-Each webhook from Scalr starts a container that executes one Terraform run and exits. No container runs while the pool is idle, so you pay only for the compute time of the runs.
+The pool uses the serverless workflow: each webhook from Scalr starts a container that executes one stage of a Scalr run, such as the plan or the apply, and exits. No compute resource runs while the pool is idle, so you pay only for the compute time of the runs.
 
 ## Contents
 
