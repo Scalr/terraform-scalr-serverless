@@ -2,7 +2,7 @@
 
 Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serverless-agents-pools).
 
-This repository holds Terraform and OpenTofu configurations that deploy a Scalr serverless agent pool on **AWS** or **Azure**.
+This repository holds Terraform and OpenTofu modules that deploy a Scalr serverless agent pool on [AWS](aws/README.md) or [Azure](azure/README.md).
 
 Each webhook from Scalr starts a container that executes one Terraform run and exits. No container runs while the pool is idle, so you pay only for the compute time of the runs.
 
@@ -13,7 +13,6 @@ Each webhook from Scalr starts a container that executes one Terraform run and e
 - [Quick start](#quick-start)
   - [AWS](#aws)
   - [Azure](#azure)
-  - [Apply](#apply)
 - [Upgrade](#upgrade)
 - [Contributing](#contributing)
 - [License](#license)
@@ -44,12 +43,12 @@ flowchart LR
 ## Prerequisites
 
 - Terraform 1.4 or later, or OpenTofu.
-- A Scalr account, its ID, and an API token.
-- The AWS CLI or the Azure CLI, authenticated to the target account.
+- A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
+- Credentials for the cloud provider. On Azure, also set `ARM_SUBSCRIPTION_ID`.
 
 ## Quick start
 
-Add the module of your platform to your configuration, then apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases).
+Add the module of your platform to your configuration and apply it. The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases), and see [examples](examples) for a complete configuration of each platform.
 
 ### AWS
 
@@ -73,7 +72,9 @@ module "scalr_serverless" {
     SCALR_AGENT_DEBUG = "true"
   }
 
-  # scalr_agent_cache_enabled = true # Workspaces of the pool must share one security perimeter, since the cache is shared between them
+  # A persistent cache lets later runs skip the binary and provider downloads.
+  # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
+  # scalr_agent_cache_enabled = true
 }
 ```
 
@@ -105,22 +106,13 @@ module "scalr_serverless" {
     SCALR_AGENT_DEBUG = "true"
   }
 
-  # scalr_agent_cache_enabled = true # Workspaces of the pool must share one security perimeter, since the cache is shared between them
+  # A persistent cache lets later runs skip the binary and provider downloads.
+  # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
+  # scalr_agent_cache_enabled = true
 }
 ```
 
 See the [Azure guide](azure/README.md) for full documentation.
-
-### Apply
-
-Set the Scalr provider settings and apply. On Azure, also export `ARM_SUBSCRIPTION_ID`:
-
-```shell
-export SCALR_HOSTNAME=example.scalr.io SCALR_ACCOUNT_ID=acc-xxxxxxxx SCALR_TOKEN=<token>
-tofu init && tofu apply
-```
-
-The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. [examples](examples) has a complete configuration for each platform.
 
 ## Upgrade
 
@@ -130,7 +122,7 @@ To upgrade a deployment:
 
 1. Read the [changelog](CHANGELOG.md) entries between your version and the new one, and its upgrade guide in [docs](docs) when there is one, such as [UPGRADE-0.1.0.md](docs/UPGRADE-0.1.0.md).
 2. Set `ref` in the module `source` to the new tag, for example `?ref=v0.2.0`.
-3. Run `tofu init && tofu apply`.
+3. Run `tofu init` to download the new module version, then review `tofu plan` and apply. If the changelog raises a provider minimum and your lock file pins an older provider, run `tofu init -upgrade` instead.
 
 Releases follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor release can include breaking changes.
 

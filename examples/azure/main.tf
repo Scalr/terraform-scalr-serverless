@@ -35,7 +35,9 @@ module "scalr_serverless" {
     SCALR_AGENT_DEBUG = "true"
   }
 
-  # scalr_agent_cache_enabled = true # Workspaces of the pool must share one security perimeter, since the cache is shared between them
+  # A persistent cache lets later runs skip the binary and provider downloads.
+  # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
+  # scalr_agent_cache_enabled = true
 }
 
 output "agent_pool_id" {

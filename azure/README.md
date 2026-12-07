@@ -49,14 +49,14 @@ Each response reports the launcher version in the `Scalr-Launcher-Version` heade
 
 ## Prerequisites
 
-- The Azure CLI, signed in with `az login`, or another [azurerm authentication method](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs).
-- A Scalr account, its ID, and an API token.
+- The Azure CLI, signed in with `az login`, or another [azurerm authentication method](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs). Set the subscription with `ARM_SUBSCRIPTION_ID`.
+- A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 
 For the Terraform and provider versions, see [Requirements](#requirements).
 
 ## Quick start
 
-Add the module to your configuration. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
+Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
 ```hcl
 provider "azurerm" {
@@ -78,16 +78,10 @@ module "scalr_serverless" {
     SCALR_AGENT_DEBUG = "true"
   }
 
-  # scalr_agent_cache_enabled = true # Workspaces of the pool must share one security perimeter, since the cache is shared between them
+  # A persistent cache lets later runs skip the binary and provider downloads.
+  # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
+  # scalr_agent_cache_enabled = true
 }
-```
-
-Set the Scalr provider settings and the subscription, and apply:
-
-```shell
-export SCALR_HOSTNAME=example.scalr.io SCALR_ACCOUNT_ID=acc-xxxxxxxx SCALR_TOKEN=<token>
-export ARM_SUBSCRIPTION_ID=$(az account show --query id --output tsv)
-tofu init && tofu apply
 ```
 
 The apply creates the Azure resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. API Management, the registry, and the storage account need names that are unique across Azure, so choose a `name_prefix` of your own. Scalr agent pool names are unique in a Scalr account, so set a unique `agent_pool_name` for a second deployment. A complete configuration is in [examples/azure](../examples/azure/main.tf).
