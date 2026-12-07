@@ -9,3 +9,6 @@ exclude_path = ["\\.venv", "\\.terraform"]
 # Some vendor sites rate-limit link checkers; a 429 means the page exists.
 accept = ["200..=299", "429"]
 max_retries = 3
+
+# The changelog links the tag of the next release, and the compare link to it, before the tag exists.
+exclude = ['^https://github\.com/Scalr/terraform-scalr-serverless/(tree|compare)/v\d']
