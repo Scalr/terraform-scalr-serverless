@@ -8,8 +8,8 @@ variable "cluster_name" {
   type        = string
 }
 
-variable "task_definition_arn" {
-  description = "ARN of the ECS task definition"
+variable "task_definition" {
+  description = "Family of the agent task definition. ECS runs its latest active revision"
   type        = string
 }
 

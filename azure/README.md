@@ -140,6 +140,8 @@ Drawbacks:
 - The share adds cost. See [Cost estimate](#cost-estimate).
 - All runs share the throughput of the share, so many concurrent runs can slow each other down.
 
+Turning the cache on or off replaces the Container Apps Job, which stops its running executions. Apply when no runs are in progress.
+
 The `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables set the share's [access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) and size limit. When the cache reaches the limit, runs fail to write to it.
 
 ## Security
@@ -181,6 +183,10 @@ output "api_key" {
 ```
 
 The other commands use the default resource names. Replace them if you set `resource_group_name` or `name_prefix`.
+
+### Apply fails while importing the agent image
+
+The module imports `container_image` from Docker Hub into the registry. Docker Hub limits anonymous pulls, so the import tries three times before it fails with `TOOMANYREQUESTS`. Run `tofu apply` again later.
 
 ### Apply fails with `MissingSubscriptionRegistration`
 

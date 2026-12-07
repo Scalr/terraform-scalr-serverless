@@ -32,6 +32,15 @@ resource "terraform_data" "import_image" {
   ]
 
   provisioner "local-exec" {
-    command = "az acr import --name ${azurerm_container_registry.this.name} --source ${var.source_image} --image ${local.image_ref} --force"
+    # The import pulls anonymously from shared Azure addresses, so Docker Hub may throttle it.
+    interpreter = ["/bin/sh", "-c"]
+    command     = <<-EOT
+      for attempt in 1 2 3; do
+        az acr import --name ${azurerm_container_registry.this.name} --source ${var.source_image} --image ${local.image_ref} --force && exit 0
+        echo "Image import attempt $attempt failed" >&2
+        [ "$attempt" -lt 3 ] && sleep 30
+      done
+      exit 1
+    EOT
   }
 }

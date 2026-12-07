@@ -42,7 +42,7 @@ flowchart LR
 
 ## Prerequisites
 
-- Terraform 1.2 or later on AWS and 1.4 or later on Azure, or OpenTofu.
+- Terraform 1.10 or later, or OpenTofu.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 - Credentials for the cloud provider. On Azure, also set `ARM_SUBSCRIPTION_ID`.
 

@@ -11,7 +11,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS and Azure:** `aws` and `azure` are modules that you call from your own configuration, with `source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>"` or `//azure`. They no longer configure their providers, and the AWS `aws_region` variable is removed: set the region in the `aws` provider. To move a deployment applied from a clone without redeploying it, follow the [upgrade guide](docs/UPGRADE-0.1.0.md).
 - **AWS:** the `lambda_runtime` variable accepts only `python3.11` or later. If you set an older runtime, change it before you apply.
 - **AWS:** the configuration requires AWS provider 5.76 or later, below 6.0. Run `tofu init -upgrade` if your lock file pins an older provider.
-- **AWS and Azure:** the modules require Terraform 1.2 or later on AWS and 1.4 or later on Azure, or OpenTofu. They use `moved` blocks to rename the cache resources without recreating them, the AWS module checks the cache settings with a precondition, and the Azure module imports the agent image with `terraform_data`.
+- **AWS and Azure:** the modules require Terraform 1.10 or later, or OpenTofu. Earlier Terraform versions reject the sensitive webhook header of the agent pool. They use `moved` blocks to rename the cache resources without recreating them, the AWS module checks the cache settings with a precondition, and the Azure module imports the agent image with `terraform_data`.
 - **AWS and Azure:** the agent cache is off by default. All runs of the pool share it, so a run in one workspace can change the binaries that runs in other workspaces execute, and the volume adds cost. To keep the cache, set `scalr_agent_cache_enabled = true` before you apply. Otherwise the apply deletes the EFS file system on AWS or the storage account on Azure.
 - **AWS:** the agent cache uses the `elastic` EFS throughput mode instead of 100 MiB/s provisioned. Provisioned throughput is billed even when idle, so elastic is more cost efficient for a cache that runs read in bursts. To keep provisioned throughput, set `scalr_agent_cache_throughput_mode = "provisioned"` and `scalr_agent_cache_provisioned_throughput = 100`.
 - **AWS:** the Lambda function writes JSON logs. Update CloudWatch metric filters, subscription filters, or log queries that match the old text output.
@@ -35,6 +35,8 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Changed
 
+- **AWS:** the Lambda function starts the latest active revision of the agent task definition family. A new revision no longer updates the function, and turning the cache off no longer fails with a dependency cycle.
+- **Azure:** a change of the cache setting, including the upgrade from an earlier release, replaces the Container Apps Job. Wait for running agents to finish before you apply.
 - **AWS and Azure:** agent containers use `SCALR_AGENT_TOKEN`, `SCALR_AGENT_SINGLE`, and `SCALR_AGENT_DRIVER`. The agent deprecates the `SCALR_`-prefixed names and removes them in agent 2.0.0. `SCALR_URL` keeps its name because the agent reads only that name.
 - **AWS:** the default `lambda_runtime` is `python3.13`.
 - **AWS and Azure:** agent containers default to 4 vCPU and 8 GB (`ecs_limit_cpu = 4096` and `ecs_limit_memory = 8192` on AWS, `container_cpu = 4` and `container_memory_gb = 8` on Azure), up from 2 vCPU and 4 GB. This doubles the compute cost per run. Set the variables to keep the old size.
@@ -51,5 +53,5 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS:** a change to the API Gateway IP allowlist, including `allow_all_ingress`, redeploys the API stage. Before this fix, the stage kept the old resource policy until another change redeployed it. With `allow_all_ingress = true`, the API now keeps a resource policy that allows every IP address, instead of having none.
 - **AWS:** the EFS file system of the agent cache is named `<vpc_name>-cache`. Before this fix, its Name tag was `<vpc_name>-cache-cache`. An existing file system keeps its creation token, so the apply does not replace it.
 - **AWS:** the Name tag of the ECS tasks security group matches its name, `ecs_security_group_name`.
-- **Azure:** each new module version imports the agent image into the Container Registry again. Before this fix, the registry kept the image of the first apply, so an upgrade kept running an old agent with a moving tag such as `latest`.
+- **Azure:** each new module version imports the agent image into the Container Registry again. Before this fix, the registry kept the image of the first apply, so an upgrade kept running an old agent with a moving tag such as `latest`. A throttled import is retried.
 - **Azure:** an apply no longer replaces the Container Apps environment. Azure names the infrastructure resource group of an environment with a subnet, and the configuration tried to clear that name.

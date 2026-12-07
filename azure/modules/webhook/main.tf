@@ -196,6 +196,24 @@ locals {
   launcher_type = "azure-api-management"
 }
 
+# Deletes the providers-cache storage of releases before 0.1.0 only after the job that mounts it
+# is replaced: Azure refuses to delete a mounted storage. Remove it once 0.1.0 is required.
+resource "azurerm_container_app_environment_storage" "providers_cache" {
+  count                        = 0
+  name                         = "providers-cache"
+  container_app_environment_id = azurerm_container_app_environment.this.id
+  account_name                 = var.storage_account_name
+  share_name                   = "providers-cache"
+  access_key                   = var.storage_account_key
+  access_mode                  = "ReadWrite"
+}
+
+# The cache volumes the job mounts. A change replaces the job: Azure refuses to delete a storage
+# that a job still mounts, and Terraform would delete it before it updates the job.
+resource "terraform_data" "scalr_agent_cache_mounts" {
+  input = local.use_file_cache ? ["scalr-agent-cache"] : []
+}
+
 resource "azurerm_container_app_job" "scalr_agent" {
   name                         = "${var.name}-agent"
   location                     = var.location
@@ -208,6 +226,12 @@ resource "azurerm_container_app_job" "scalr_agent" {
   manual_trigger_config {
     parallelism              = 1
     replica_completion_count = 1
+  }
+
+  depends_on = [azurerm_container_app_environment_storage.providers_cache]
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.scalr_agent_cache_mounts]
   }
 
   dynamic "registry" {

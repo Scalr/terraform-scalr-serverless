@@ -29,17 +29,17 @@ variables {
   allow_all_ingress      = false
 
   # Inputs of the Lambda module runs.
-  function_name       = "scalr-agent"
-  cluster_name        = "scalr-agent-pool-cluster"
-  task_definition_arn = "arn:aws:ecs:us-east-1:123456789012:task-definition/scalr-agent-run:1"
-  container_name      = "scalr-agent-run"
-  security_group_id   = "sg-0123456789abcdef0"
-  subnet_ids          = ["subnet-a", "subnet-b"]
-  source_file         = "lambda_function.py"
-  handler             = "lambda_function.lambda_handler"
-  runtime             = "python3.13"
-  timeout             = 30
-  memory_size         = 128
+  function_name     = "scalr-agent"
+  cluster_name      = "scalr-agent-pool-cluster"
+  task_definition   = "scalr-agent-run"
+  container_name    = "scalr-agent-run"
+  security_group_id = "sg-0123456789abcdef0"
+  subnet_ids        = ["subnet-a", "subnet-b"]
+  source_file       = "lambda_function.py"
+  handler           = "lambda_function.lambda_handler"
+  runtime           = "python3.13"
+  timeout           = 30
+  memory_size       = 128
 }
 
 run "scalr_allowlist_is_parsed_into_cidrs" {
@@ -111,7 +111,7 @@ run "lambda_targets_the_agent_task" {
   assert {
     condition = aws_lambda_function.scalr_webhook.environment[0].variables == tomap({
       CLUSTER         = "scalr-agent-pool-cluster"
-      TASK_DEFINITION = "arn:aws:ecs:us-east-1:123456789012:task-definition/scalr-agent-run:1"
+      TASK_DEFINITION = "scalr-agent-run"
       CONTAINER_NAME  = "scalr-agent-run"
       SECURITY_GROUP  = "sg-0123456789abcdef0"
       SUBNET_IDS      = "subnet-a,subnet-b"
