@@ -21,7 +21,7 @@ provider "azurerm" {
   resource_provider_registrations = "extended" # Registers Microsoft.App
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "../../azure" # Outside this repository: git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=<tag>
 
   name_prefix         = "scalr-acme"       # Globally unique name prefix
@@ -41,10 +41,10 @@ module "scalr_serverless" {
 
 output "agent_pool_id" {
   description = "Scalr agent pool ID"
-  value       = module.scalr_serverless.agent_pool_id
+  value       = module.scalr_serverless_agent_pool.agent_pool_id
 }
 
 output "webhook_url" {
   description = "API Management endpoint URL"
-  value       = module.scalr_serverless.webhook_url
+  value       = module.scalr_serverless_agent_pool.webhook_url
 }

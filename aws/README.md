@@ -85,7 +85,7 @@ provider "aws" {
   region = "us-east-1" # AWS region
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
 
   agent_pool_name  = "aws-serverless" # Scalr pool name
@@ -175,11 +175,11 @@ Some entries run `tofu output`. These commands need the module outputs in your c
 
 ```hcl
 output "webhook_url" {
-  value = module.scalr_serverless.webhook_url
+  value = module.scalr_serverless_agent_pool.webhook_url
 }
 
 output "api_key" {
-  value     = module.scalr_serverless.api_key
+  value     = module.scalr_serverless_agent_pool.api_key
   sensitive = true
 }
 ```

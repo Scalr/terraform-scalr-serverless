@@ -19,7 +19,7 @@ provider "aws" {
   region = "us-east-1" # AWS region
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "../../aws" # Outside this repository: git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>
 
   agent_pool_name  = "aws-serverless" # Scalr pool name
@@ -37,10 +37,10 @@ module "scalr_serverless" {
 
 output "agent_pool_id" {
   description = "Scalr agent pool ID"
-  value       = module.scalr_serverless.agent_pool_id
+  value       = module.scalr_serverless_agent_pool.agent_pool_id
 }
 
 output "webhook_url" {
   description = "API Gateway endpoint URL"
-  value       = module.scalr_serverless.webhook_url
+  value       = module.scalr_serverless_agent_pool.webhook_url
 }

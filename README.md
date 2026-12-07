@@ -61,7 +61,7 @@ provider "aws" {
   region = "us-east-1" # AWS region
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
 
   agent_pool_name  = "aws-serverless" # Scalr pool name
@@ -92,7 +92,7 @@ provider "azurerm" {
   resource_provider_registrations = "extended" # Registers Microsoft.App
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
 
   name_prefix         = "scalr-acme"       # Globally unique name prefix

@@ -30,7 +30,7 @@ This guide lists the breaking changes of the release and the steps to move a clo
 
 Run the migration with Terraform 1.3 or later, or OpenTofu. Terraform 1.2 rejects a moved block into a module from another package.
 
-1. Create a configuration that calls the module, as in the [quick start](../README.md#quick-start) or [examples](../examples). Use the module name `scalr_serverless`, as the moved blocks below do.
+1. Create a configuration that calls the module, as in the [quick start](../README.md#quick-start) or [examples](../examples). Use the module name `scalr_serverless_agent_pool`, as the moved blocks below do.
 2. Pass the values of your old `terraform.tfvars` as module arguments. Names such as `vpc_name`, `ecs_cluster_name`, `lambda_function_name`, or `name_prefix` must match, or the plan replaces resources.
 3. Move the provider settings to your configuration:
    - **AWS:** set the old `aws_region` as the `region` of the `aws` provider. The module no longer has the variable.
@@ -71,7 +71,7 @@ provider "aws" {
   region = "eu-west-1" # Was aws_region
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0"
 
   vpc_name         = "scalr-prod"         # Same values as in terraform.tfvars
@@ -81,47 +81,47 @@ module "scalr_serverless" {
 }
 
 output "webhook_url" {
-  value = module.scalr_serverless.webhook_url
+  value = module.scalr_serverless_agent_pool.webhook_url
 }
 
 output "api_key" {
-  value     = module.scalr_serverless.api_key
+  value     = module.scalr_serverless_agent_pool.api_key
   sensitive = true
 }
 
 moved {
   from = module.scalr_ips
-  to   = module.scalr_serverless.module.scalr_ips
+  to   = module.scalr_serverless_agent_pool.module.scalr_ips
 }
 
 moved {
   from = module.api_gateway
-  to   = module.scalr_serverless.module.api_gateway
+  to   = module.scalr_serverless_agent_pool.module.api_gateway
 }
 
 moved {
   from = module.networking
-  to   = module.scalr_serverless.module.networking
+  to   = module.scalr_serverless_agent_pool.module.networking
 }
 
 moved {
   from = module.efs
-  to   = module.scalr_serverless.module.efs
+  to   = module.scalr_serverless_agent_pool.module.efs
 }
 
 moved {
   from = module.lambda
-  to   = module.scalr_serverless.module.lambda
+  to   = module.scalr_serverless_agent_pool.module.lambda
 }
 
 moved {
   from = module.agent_pool
-  to   = module.scalr_serverless.module.agent_pool
+  to   = module.scalr_serverless_agent_pool.module.agent_pool
 }
 
 moved {
   from = module.ecs
-  to   = module.scalr_serverless.module.ecs
+  to   = module.scalr_serverless_agent_pool.module.ecs
 }
 ```
 
@@ -143,7 +143,7 @@ provider "azurerm" {
   resource_provider_registrations = "extended"
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0"
 
   azure_location      = "westeurope" # Same values as in terraform.tfvars
@@ -154,41 +154,41 @@ module "scalr_serverless" {
 }
 
 output "webhook_url" {
-  value = module.scalr_serverless.webhook_url
+  value = module.scalr_serverless_agent_pool.webhook_url
 }
 
 output "api_key" {
-  value     = module.scalr_serverless.api_key
+  value     = module.scalr_serverless_agent_pool.api_key
   sensitive = true
 }
 
 moved {
   from = module.resource_group
-  to   = module.scalr_serverless.module.resource_group
+  to   = module.scalr_serverless_agent_pool.module.resource_group
 }
 
 moved {
   from = module.networking
-  to   = module.scalr_serverless.module.networking
+  to   = module.scalr_serverless_agent_pool.module.networking
 }
 
 moved {
   from = module.storage
-  to   = module.scalr_serverless.module.storage
+  to   = module.scalr_serverless_agent_pool.module.storage
 }
 
 moved {
   from = module.registry
-  to   = module.scalr_serverless.module.registry
+  to   = module.scalr_serverless_agent_pool.module.registry
 }
 
 moved {
   from = module.agent_pool
-  to   = module.scalr_serverless.module.agent_pool
+  to   = module.scalr_serverless_agent_pool.module.agent_pool
 }
 
 moved {
   from = module.webhook
-  to   = module.scalr_serverless.module.webhook
+  to   = module.scalr_serverless_agent_pool.module.webhook
 }
 ```

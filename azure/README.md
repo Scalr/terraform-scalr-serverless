@@ -64,7 +64,7 @@ provider "azurerm" {
   resource_provider_registrations = "extended" # Registers Microsoft.App
 }
 
-module "scalr_serverless" {
+module "scalr_serverless_agent_pool" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
 
   name_prefix         = "scalr-acme"       # Globally unique name prefix
@@ -110,7 +110,7 @@ The webhook policy embeds the agent container, including these values, and API M
 The module mirrors `container_image` into the Container Registry, and the job runs the mirrored copy. It imports the image again when `container_image` or the module version changes, so an upgrade also picks up a newer `latest`. To pick up a newer image between releases, import it again:
 
 ```shell
-tofu apply -replace='module.scalr_serverless.module.registry.terraform_data.import_image'
+tofu apply -replace='module.scalr_serverless_agent_pool.module.registry.terraform_data.import_image'
 ```
 
 To control upgrades, set `container_image` to a version tag, `scalr/agent:<version>`.
@@ -171,11 +171,11 @@ Some entries run `tofu output`. These commands need the module outputs in your c
 
 ```hcl
 output "webhook_url" {
-  value = module.scalr_serverless.webhook_url
+  value = module.scalr_serverless_agent_pool.webhook_url
 }
 
 output "api_key" {
-  value     = module.scalr_serverless.api_key
+  value     = module.scalr_serverless_agent_pool.api_key
   sensitive = true
 }
 ```
