@@ -33,9 +33,9 @@ config:
 flowchart LR
     accTitle: Serverless agent pool request flow
     accDescr: Scalr sends a webhook to the webhook endpoint, API Gateway and Lambda on AWS or API Management on Azure. The endpoint authorizes the request and starts a single-run agent container, an ECS Fargate task on AWS or a Container Apps Job execution on Azure. The agent connects back to Scalr to execute the run.
-    scalr[Scalr] -- "webhook" --> gateway["Webhook endpoint<br/>serverless API platform<br/>authorizes request<br/><i>AWS: API Gateway and Lambda</i><br/><i>Azure: API Management</i>"]
-    gateway -- "starts" --> agent["Agent container<br/>container platform<br/>executes one run<br/><i>AWS: ECS Fargate task</i><br/><i>Azure: Container Apps Job</i>"]
-    agent -. "connects back" .-> scalr
+    scalr[Scalr] -- "sends webhook<br/>for a queued run" --> gateway[Webhook endpoint]
+    gateway -- "authorizes request,<br/>starts agent container" --> agent[Container platform]
+    agent -. "agent connects back,<br/>executes one run" .-> scalr
 ```
 
 ## Prerequisites
