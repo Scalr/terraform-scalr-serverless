@@ -2,6 +2,8 @@
 
 The Git tag sets the version. Tags are named `vX.Y.Z`, following [Semantic Versioning](https://semver.org/). The AWS and Azure modules share one version.
 
+The launcher version follows the module version: `LAUNCHER_VERSION` in [aws/lambda_function.py](aws/lambda_function.py) and `launcher_version` in [azure/main.tf](azure/main.tf) always equal the version of the top section of [CHANGELOG.md](CHANGELOG.md). Scalr shows the launcher version on the agent pool and warns about older launchers. The [tests](tests/test_lambda_function.py) fail when one of them differs.
+
 A release has three parts: a section in [CHANGELOG.md](CHANGELOG.md), the tag, and a GitHub release. No workflow runs on the tag, so you create the GitHub release yourself.
 
 ## Choose the version
@@ -21,7 +23,7 @@ The top section of the changelog is the next release. Its heading names the vers
 ```
 
 - Add entries to the top section. If its tag exists, start a section for the next version above it.
-- When you start a section, set the launcher version to the same `X.Y.Z`: `LAUNCHER_VERSION` in `aws/lambda_function.py` and `launcher_version` in `azure/main.tf`. Scalr shows it on the agent pool and warns about older launchers.
+- When you start a section, set the launcher version to the same `X.Y.Z`.
 - If a later change makes the release breaking, raise the version in the heading and the launcher version in the same pull request.
 - End each section, except the first release, with a compare link: `[Full Changelog](https://github.com/Scalr/terraform-scalr-serverless/compare/v<previous>...vX.Y.Z)`.
 

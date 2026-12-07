@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -29,12 +30,14 @@ TASK_ARN = "arn:aws:ecs:us-east-1:123456789012:task/cluster/1"
 
 @pytest.fixture
 def ecs() -> Iterator[Stubber]:
+    """Stub the ECS client and fail the test when a stubbed response is left unused."""
     with Stubber(lambda_function.ECS_CLIENT) as stubber:
         yield stubber
         stubber.assert_no_pending_responses()
 
 
 def call_handler(headers: dict[str, str] | None, **event: object) -> tuple[int, dict]:
+    """Call the handler, check the launcher headers, and return the status code and the body."""
     response = lambda_function.lambda_handler({"headers": headers, **event}, None)
     assert response["headers"]["Scalr-Launcher-Version"] == lambda_function.LAUNCHER_VERSION
     assert response["headers"]["Scalr-Launcher-Type"] == "aws-lambda"
@@ -43,6 +46,7 @@ def call_handler(headers: dict[str, str] | None, **event: object) -> tuple[int, 
 
 @pytest.mark.parametrize("header_name", ["Idempotency-Key", "idempotency-key", "IDEMPOTENCY-KEY"])
 def test_starts_agent_without_options_when_webhook_has_none(ecs: Stubber, header_name: str) -> None:
+    """A webhook without agent options starts a task, with any casing of the header name."""
     ecs.add_response(
         "run_task", {"tasks": [{"taskArn": TASK_ARN}], "failures": []}, RUN_TASK_REQUEST
     )
@@ -52,6 +56,7 @@ def test_starts_agent_without_options_when_webhook_has_none(ecs: Stubber, header
 
 @pytest.mark.parametrize("is_base64", [False, True])
 def test_sets_agent_options_from_webhook(ecs: Stubber, is_base64: bool) -> None:
+    """Only the dedicated agent options of the webhook reach the agent container."""
     body = json.dumps(
         {
             "task_id": "atask-1",
@@ -94,6 +99,7 @@ def test_sets_agent_options_from_webhook(ecs: Stubber, is_base64: bool) -> None:
 
 
 def test_labels_task_with_run_ids(ecs: Stubber) -> None:
+    """The task gets the run ID as `startedBy` and a tag for each ID in the webhook."""
     body = json.dumps(
         {
             "task_id": "atask-1",
@@ -123,6 +129,7 @@ def test_labels_task_with_run_ids(ecs: Stubber) -> None:
 
 
 def test_skips_run_ids_that_ecs_rejects(ecs: Stubber) -> None:
+    """A value that ECS rejects as a tag or as `startedBy` is left out."""
     body = json.dumps({"run_id": "run-" + "x" * 40, "workspace_id": "ws#1", "action": 1})
     ecs.add_response(
         "run_task",
@@ -135,6 +142,7 @@ def test_skips_run_ids_that_ecs_rejects(ecs: Stubber) -> None:
 
 @pytest.mark.parametrize("body", ["not json", "[]", '{"agent_environment": []}'])
 def test_ignores_malformed_webhook_body(ecs: Stubber, body: str) -> None:
+    """A body that is not a JSON object still starts a task, without options."""
     ecs.add_response(
         "run_task", {"tasks": [{"taskArn": TASK_ARN}], "failures": []}, RUN_TASK_REQUEST
     )
@@ -146,10 +154,12 @@ def test_ignores_malformed_webhook_body(ecs: Stubber, body: str) -> None:
 def test_rejects_request_without_idempotency_key(
     ecs: Stubber, headers: dict[str, str] | None
 ) -> None:
+    """A request without an Idempotency-Key value gets 400 and starts no task."""
     assert call_handler(headers) == (400, {"error": "Idempotency-Key header is required"})
 
 
 def test_launch_failure_returns_502(ecs: Stubber) -> None:
+    """A launch that ECS reports as failed returns 502, so Scalr retries the delivery."""
     ecs.add_response("run_task", {"tasks": [], "failures": [{"reason": "RESOURCE:MEMORY"}]})
 
     assert call_handler({"Idempotency-Key": "task-1"}) == (
@@ -160,6 +170,7 @@ def test_launch_failure_returns_502(ecs: Stubber) -> None:
 
 @pytest.mark.parametrize("error_code", ["ConflictException", "ServerException"])
 def test_ecs_error_returns_502(ecs: Stubber, error_code: str) -> None:
+    """A failed RunTask request returns 502, so Scalr retries the delivery."""
     ecs.add_client_error("run_task", service_error_code=error_code)
 
     assert call_handler({"Idempotency-Key": "task-1"}) == (
@@ -168,7 +179,33 @@ def test_ecs_error_returns_502(ecs: Stubber, error_code: str) -> None:
     )
 
 
-def test_azure_launcher_reports_the_same_version() -> None:
-    azure_root = Path(__file__).parent.parent / "azure/main.tf"
+def get_changelog_version() -> str:
+    """Return the version of the top section of CHANGELOG.md."""
+    changelog = (Path(__file__).parent.parent / "CHANGELOG.md").read_text()
+    top_section = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
+    assert top_section is not None, (
+        "CHANGELOG.md has no release section. Start one with a '## [X.Y.Z](...)' heading, "
+        "as RELEASING.md describes."
+    )
+    return top_section.group(1)
 
-    assert f'launcher_version = "{lambda_function.LAUNCHER_VERSION}"' in azure_root.read_text()
+
+def test_aws_launcher_version_follows_the_module_version() -> None:
+    """The AWS launcher reports the version of the top changelog section."""
+    version = get_changelog_version()
+
+    assert version == lambda_function.LAUNCHER_VERSION, (
+        f"The top section of CHANGELOG.md is {version}, but LAUNCHER_VERSION in "
+        f"aws/lambda_function.py is {lambda_function.LAUNCHER_VERSION}. Set it to {version}."
+    )
+
+
+def test_azure_launcher_version_follows_the_module_version() -> None:
+    """The Azure launcher reports the version of the top changelog section."""
+    version = get_changelog_version()
+    azure_root = (Path(__file__).parent.parent / "azure/main.tf").read_text()
+
+    assert f'launcher_version = "{version}"' in azure_root, (
+        f"The top section of CHANGELOG.md is {version}, but launcher_version in azure/main.tf "
+        f"differs. Set it to {version}."
+    )
