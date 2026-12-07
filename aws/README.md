@@ -93,7 +93,7 @@ module "scalr_serverless" {
   ecs_limit_memory = 8192             # Memory per run, MB
 
   agent_environment = { # Extra agent options
-    SCALR_AGENT_NAME = "aws-serverless"
+    SCALR_AGENT_DEBUG = "true"
   }
 
   # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
@@ -117,7 +117,6 @@ Set [agent configuration options](https://docs.scalr.io/docs/configuration) with
 
 ```hcl
 agent_environment = {
-  SCALR_AGENT_NAME  = "serverless-agent"
   SCALR_AGENT_DEBUG = "true"
 }
 ```
@@ -300,7 +299,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 | lambda_memory_size | Lambda memory (MB) | `128` |
 | vpc_name | VPC name. The network and cache resource names start with it | `"scalr-agent"` |
 | ecs_task_stop_timeout | Seconds ECS waits for the agent to stop before it kills the container | `120` |
-| agent_environment | Extra environment variables for the agent container. The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
+| agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
 | scalr_url | Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io` | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
 | scalr_agent_cache_throughput_mode | EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes) of the agent cache: `elastic`, `bursting`, or `provisioned` | `"elastic"` |

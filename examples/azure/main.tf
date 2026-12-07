@@ -31,6 +31,10 @@ module "scalr_serverless" {
   container_memory_gb = 8                  # Memory per run, GB
   max_parallel_runs   = 10                 # Concurrent runs
 
+  agent_environment = { # Extra agent options
+    SCALR_AGENT_DEBUG = "true"
+  }
+
   # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 

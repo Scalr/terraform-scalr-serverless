@@ -103,7 +103,7 @@ variable "ecs_task_stop_timeout" {
 
 variable "agent_environment" {
   type        = map(string)
-  description = "Extra environment variables for the agent container. The values are stored in plain text. See [Agent configuration](#agent-configuration)"
+  description = "Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration)"
   default     = {}
 }
 

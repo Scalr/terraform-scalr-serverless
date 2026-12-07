@@ -27,7 +27,7 @@ module "scalr_serverless" {
   ecs_limit_memory = 8192             # Memory per run, MB
 
   agent_environment = { # Extra agent options
-    SCALR_AGENT_NAME = "aws-serverless"
+    SCALR_AGENT_DEBUG = "true"
   }
 
   # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
