@@ -73,7 +73,7 @@ module "scalr_serverless" {
     SCALR_AGENT_DEBUG = "true"
   }
 
-  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
+  # scalr_agent_cache_enabled = true # Workspaces of the pool must share one security perimeter, since the cache is shared between them
 }
 ```
 
@@ -105,7 +105,7 @@ module "scalr_serverless" {
     SCALR_AGENT_DEBUG = "true"
   }
 
-  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
+  # scalr_agent_cache_enabled = true # Workspaces of the pool must share one security perimeter, since the cache is shared between them
 }
 ```
 
