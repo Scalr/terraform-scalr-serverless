@@ -29,7 +29,7 @@ TASK_ARN = "arn:aws:ecs:us-east-1:123456789012:task/cluster/1"
 
 @pytest.fixture
 def ecs() -> Iterator[Stubber]:
-    with Stubber(lambda_function.ECS) as stubber:
+    with Stubber(lambda_function.ECS_CLIENT) as stubber:
         yield stubber
         stubber.assert_no_pending_responses()
 
