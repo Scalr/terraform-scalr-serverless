@@ -44,6 +44,8 @@ module "storage" {
   name                = var.name_prefix
   location            = var.azure_location
   resource_group_name = module.resource_group.name
+  share_access_tier   = var.scalr_agent_cache_access_tier
+  share_quota_gb      = var.scalr_agent_cache_quota_gb
 }
 
 module "registry" {

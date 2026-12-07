@@ -113,6 +113,28 @@ variable "scalr_url" {
 
 variable "scalr_agent_cache_enabled" {
   type        = bool
-  description = "Keep the Scalr agent cache (OpenTofu and Terraform binaries, providers, and modules) on a persistent volume, so later runs skip the downloads. All runs of the pool share the cache, so it suits a pool whose workspaces trust each other"
-  default     = true
+  description = "Keep the agent cache (binaries, providers, and modules) on a persistent volume shared by all runs of the pool. Enable it only for workspaces that trust each other"
+  default     = false
+}
+
+variable "scalr_agent_cache_throughput_mode" {
+  type        = string
+  description = "EFS throughput mode of the agent cache: elastic, bursting, or provisioned. See https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes"
+  default     = "elastic"
+
+  validation {
+    condition     = contains(["elastic", "bursting", "provisioned"], var.scalr_agent_cache_throughput_mode)
+    error_message = "The scalr_agent_cache_throughput_mode must be elastic, bursting, or provisioned."
+  }
+}
+
+variable "scalr_agent_cache_provisioned_throughput" {
+  type        = number
+  description = "EFS throughput of the agent cache in MiB/s. Required with the provisioned throughput mode"
+  default     = null
+
+  validation {
+    condition     = var.scalr_agent_cache_provisioned_throughput == null || try(var.scalr_agent_cache_provisioned_throughput >= 1, false)
+    error_message = "The scalr_agent_cache_provisioned_throughput must be at least 1 MiB/s."
+  }
 }

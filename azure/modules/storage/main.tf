@@ -46,5 +46,6 @@ resource "azurerm_storage_share" "scalr_agent_cache" {
   # The share keeps its old name: a new name replaces the share and empties the cache.
   name               = "terraform-cache"
   storage_account_id = azurerm_storage_account.cache.id
-  quota              = 50
+  quota              = var.share_quota_gb
+  access_tier        = var.share_access_tier
 }

@@ -122,6 +122,12 @@ resource "azurerm_container_app_environment" "this" {
   resource_group_name = var.resource_group_name
 
   infrastructure_subnet_id = var.subnet_id != "" ? var.subnet_id : null
+
+  lifecycle {
+    # Azure names the infrastructure resource group of an environment with a subnet. Without this,
+    # every apply replaces the environment to clear the name.
+    ignore_changes = [infrastructure_resource_group_name]
+  }
 }
 
 moved {

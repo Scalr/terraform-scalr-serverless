@@ -138,3 +138,41 @@ run "lambda_rejects_runtimes_before_python_3_11" {
 
   expect_failures = [var.runtime]
 }
+
+run "cache_bills_provisioned_throughput_only_in_provisioned_mode" {
+  command = plan
+
+  module {
+    source = "./modules/efs"
+  }
+
+  variables {
+    name                   = "scalr-agent"
+    vpc_id                 = "vpc-0123456789abcdef0"
+    vpc_cidr               = "10.0.0.0/16"
+    throughput_mode        = "elastic"
+    provisioned_throughput = 100
+  }
+
+  assert {
+    condition     = aws_efs_file_system.cache.provisioned_throughput_in_mibps == null
+    error_message = "The elastic mode must not provision throughput."
+  }
+}
+
+run "cache_provisioned_mode_requires_throughput" {
+  command = plan
+
+  module {
+    source = "./modules/efs"
+  }
+
+  variables {
+    name            = "scalr-agent"
+    vpc_id          = "vpc-0123456789abcdef0"
+    vpc_cidr        = "10.0.0.0/16"
+    throughput_mode = "provisioned"
+  }
+
+  expect_failures = [aws_efs_file_system.cache]
+}

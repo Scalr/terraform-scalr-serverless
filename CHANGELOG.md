@@ -10,7 +10,9 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 - **AWS:** the `lambda_runtime` variable accepts only `python3.11` or later. If you set an older runtime, change it before you apply.
 - **AWS:** the configuration requires AWS provider 5.76 or later, below 6.0. Run `tofu init -upgrade` if your lock file pins an older provider.
-- **AWS and Azure:** the configurations require Terraform 1.1 or later, or OpenTofu. They use `moved` blocks to rename the cache resources without recreating them.
+- **AWS and Azure:** the configurations require Terraform 1.1 or later on Azure and 1.2 or later on AWS, or OpenTofu. They use `moved` blocks to rename the cache resources without recreating them, and the AWS configuration checks the cache settings with a precondition.
+- **AWS and Azure:** the agent cache is off by default. All runs of the pool share it, so a run in one workspace can change the binaries that runs in other workspaces execute, and the volume adds cost. To keep the cache, set `scalr_agent_cache_enabled = true` before you apply. Otherwise the apply deletes the EFS file system on AWS or the storage account on Azure.
+- **AWS:** the agent cache uses the `elastic` EFS throughput mode instead of 100 MiB/s provisioned. Provisioned throughput is billed even when idle, so elastic is more cost efficient for a cache that runs read in bursts. To keep it, set `scalr_agent_cache_throughput_mode = "provisioned"` and `scalr_agent_cache_provisioned_throughput = 100`.
 - **AWS:** the Lambda function writes JSON logs. Update CloudWatch metric filters, subscription filters, or log queries that match the old text output.
 - **AWS:** the webhook returns the status codes of the [manual setup guide](https://docs.scalr.io/docs/serverless-aws-fargate): `202` with the `taskArn` when ECS accepts the launch, `400` without an `Idempotency-Key` header, and `502` when the ECS request or the launch fails. A request without the header no longer starts a task.
 - **AWS and Azure:** agent containers write JSON logs (`SCALR_AGENT_LOG_FORMAT=json`). Update log queries that match the old text output.
@@ -22,7 +24,9 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS and Azure:** the webhook endpoint sets the `SCALR_AGENT_DEDICATED_*` options from the `agent_environment` field of the webhook payload on the agent container. With `SCALR_AGENT_DEDICATED_TASK_ID`, the agent runs only the task it was started for and exits when that task is already taken, canceled, or finished. Agent versions without the option ignore it.
 - **AWS and Azure:** the webhook response reports the launcher version in the `Scalr-Launcher-Version` header, starting with `0.1.0`, and the launcher type, the service that runs the launcher, in the `Scalr-Launcher-Type` header: `aws-lambda` on AWS and `azure-api-management` on Azure. Scalr shows both on the agent pool.
 - **AWS:** the Lambda function sets `startedBy` on each Fargate task to the run ID and tags the task with the run, agent task, workspace, and environment IDs and the action. `aws ecs list-tasks --started-by <run-id>` finds the task of a run. The Lambda role gets `ecs:TagResource`, limited to tagging during `RunTask`.
-- **AWS and Azure:** the `scalr_agent_cache_enabled` variable turns the persistent agent cache off. It defaults to `true`.
+- **AWS and Azure:** the `scalr_agent_cache_enabled` variable turns on the persistent agent cache. The agent keeps OpenTofu and Terraform binaries, providers, and modules there (`SCALR_AGENT_CACHE_DIR=/scalr-agent-cache`), so later runs skip the downloads. It defaults to `false`.
+- **AWS:** the `scalr_agent_cache_throughput_mode` and `scalr_agent_cache_provisioned_throughput` variables set the EFS throughput of the agent cache.
+- **Azure:** the `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables set the access tier and the size limit of the agent cache share. They default to `TransactionOptimized` and 50 GiB, as before.
 - **AWS and Azure:** the `scalr_url` variable sets the Scalr URL the agent connects to. It defaults to `https://<account>.scalr.io`. Set it when Scalr runs at another host.
 
 ### Changed
@@ -40,11 +44,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS:** a webhook returns `502` when ECS cannot launch the task. Before this fix, it returned `200` and Scalr did not retry.
 - **AWS:** the ECS request uses one attempt with a 5-second read timeout, so the webhook responds within Scalr's 15-second timeout.
 - **AWS:** the Lambda function no longer logs the request headers, which included the API key.
-- **AWS and Azure:** the agent keeps OpenTofu and Terraform binaries, providers, and modules on the persistent cache (`SCALR_AGENT_CACHE_DIR=/scalr-agent-cache`). Before this fix, the agent cached them on the container disk, and every run downloaded them again. All runs of the pool share the cache, so it suits a pool whose workspaces trust each other. Set `scalr_agent_cache_enabled = false` to turn it off.
 - **AWS:** a change to the API Gateway IP allowlist, including `allow_all_ingress`, redeploys the API stage. Before this fix, the stage kept the old resource policy until another change redeployed it. With `allow_all_ingress = true`, the API now keeps a resource policy that allows every IP address, instead of having none.
-
-### Documentation
-
-- **Azure:** the README states that the module does not deduplicate webhook retries. The Container Apps Job start API has no idempotency key, so a retry can start an extra agent that finds no run and exits.
-- **AWS and Azure:** the READMEs give a minimal install: clone a release tag, export the Scalr settings, and run `tofu apply`. `SCALR_ACCOUNT_ID` is listed with the other Scalr provider settings.
-- The README no longer describes building a custom image with providers in `/terraform-cache/`. The cache volume hides that directory, and the agent uses its own cache layout.
+- **AWS:** the EFS file system of the agent cache is named `<vpc_name>-cache`. Before this fix, its Name tag was `<vpc_name>-cache-cache`. An existing file system keeps its creation token, so the apply does not replace it.
+- **AWS:** the Name tag of the ECS tasks security group matches its name, `ecs_security_group_name`.
+- **Azure:** an apply no longer replaces the Container Apps environment. Azure names the infrastructure resource group of an environment with a subnet, and the configuration tried to clear that name.

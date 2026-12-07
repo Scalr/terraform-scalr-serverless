@@ -66,6 +66,28 @@ variable "scalr_url" {
 
 variable "scalr_agent_cache_enabled" {
   type        = bool
-  description = "Keep the Scalr agent cache (OpenTofu and Terraform binaries, providers, and modules) on a persistent volume, so later runs skip the downloads. All runs of the pool share the cache, so it suits a pool whose workspaces trust each other"
-  default     = true
+  description = "Keep the agent cache (binaries, providers, and modules) on a persistent volume shared by all runs of the pool. Enable it only for workspaces that trust each other"
+  default     = false
+}
+
+variable "scalr_agent_cache_access_tier" {
+  type        = string
+  description = "Access tier of the agent cache share: TransactionOptimized, Hot, or Cool. See https://learn.microsoft.com/azure/storage/files/understanding-billing"
+  default     = "TransactionOptimized"
+
+  validation {
+    condition     = contains(["TransactionOptimized", "Hot", "Cool"], var.scalr_agent_cache_access_tier)
+    error_message = "The scalr_agent_cache_access_tier must be TransactionOptimized, Hot, or Cool."
+  }
+}
+
+variable "scalr_agent_cache_quota_gb" {
+  type        = number
+  description = "Size limit of the agent cache share in GiB"
+  default     = 50
+
+  validation {
+    condition     = var.scalr_agent_cache_quota_gb >= 1 && var.scalr_agent_cache_quota_gb <= 5120
+    error_message = "The scalr_agent_cache_quota_gb must be from 1 to 5120."
+  }
 }

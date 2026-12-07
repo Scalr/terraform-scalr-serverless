@@ -38,7 +38,7 @@ flowchart LR
     ecs -. "connects back" .-> scalr
 ```
 
-API Gateway authenticates each webhook using the API key in the `x-api-key` header and, by default, checks that the source IP is on the Scalr allowlist. It then invokes Lambda, which calls ECS `RunTask` to start a Fargate task with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`). The run executes in the Fargate task, so the 15-minute Lambda limit does not apply to it. The agent connects to Scalr, executes the run, and exits. The agent cache is on EFS, so later runs skip the downloads of OpenTofu and Terraform binaries, providers, and modules.
+API Gateway authenticates each webhook using the API key in the `x-api-key` header and, by default, checks that the source IP is on the Scalr allowlist. It then invokes Lambda, which calls ECS `RunTask` to start a Fargate task with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`). The run executes in the Fargate task, so the 15-minute Lambda limit does not apply to it. The agent connects to Scalr, executes the run, and exits. With `scalr_agent_cache_enabled = true`, the agent cache is on EFS, so later runs skip the downloads of OpenTofu and Terraform binaries, providers, and modules.
 
 ### Webhook delivery
 
@@ -68,7 +68,7 @@ To split Fargate costs by workspace in Cost Explorer, activate the tags as cost 
 
 ## Prerequisites
 
-- Terraform 1.1 or later, or OpenTofu.
+- Terraform 1.2 or later, or OpenTofu.
 - The AWS CLI, authenticated to an account where you can create VPC, API Gateway, Lambda, ECS, EFS, IAM, and Secrets Manager resources.
 - A Scalr account, its ID, and an API token.
 
@@ -106,7 +106,9 @@ To upgrade a deployment, see [Upgrade](../README.md#upgrade).
 | `lambda_memory_size` | Lambda memory (MB) | `128` |
 | `lambda_runtime` | Lambda Python runtime. The handler requires `python3.11` or later | `python3.13` |
 | `agent_environment` | Extra environment variables for the agent container. See [Agent configuration](#agent-configuration) | `{}` |
-| `scalr_agent_cache_enabled` | Keep the agent cache on a persistent volume shared by all runs of the pool. See the tip in [Security](#security) | `true` |
+| `scalr_agent_cache_enabled` | Keep the agent cache on a persistent volume shared by all runs of the pool. See the tip in [Security](#security) | `false` |
+| `scalr_agent_cache_throughput_mode` | EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes) of the agent cache: `elastic`, `bursting`, or `provisioned` | `elastic` |
+| `scalr_agent_cache_provisioned_throughput` | EFS throughput of the agent cache in MiB/s. Required with the `provisioned` mode | `null` |
 
 ### Agent configuration
 
@@ -142,7 +144,7 @@ The values are stored in plain text in the ECS task definition. Do not put secre
 | Lambda function | Starts one ECS task per webhook delivery |
 | ECS cluster and task definition | Run the Scalr agent container on Fargate |
 | Secrets Manager secret | Holds the Scalr agent token. The task definition injects it as `SCALR_AGENT_TOKEN` |
-| EFS file system and access point | Persistent agent cache: OpenTofu and Terraform binaries, providers, and modules |
+| EFS file system and access point | Persistent agent cache, with `scalr_agent_cache_enabled = true` |
 | Security groups | Network access control for ECS and EFS |
 
 ## Security
@@ -155,19 +157,16 @@ The values are stored in plain text in the ECS task definition. Do not put secre
 - **EFS encryption**: EFS encrypts data at rest.
 
 > [!TIP]
-> All runs of the pool share the agent cache on EFS, including the OpenTofu and Terraform binaries. This suits a pool whose workspaces trust each other. For workspaces that must stay isolated, use a separate pool or set `scalr_agent_cache_enabled = false`.
+> All runs of the pool share the agent cache on EFS, including the OpenTofu and Terraform binaries. This suits a pool whose workspaces trust each other. For workspaces that must stay isolated, use a separate pool or keep `scalr_agent_cache_enabled = false`, the default.
 
 ## Cost estimate
 
-Estimated monthly cost for 1,000 to 2,000 runs per month:
+Most of the cost comes from these resources. The others, such as API Gateway, Lambda, and Secrets Manager, add little.
 
-| Resource | Cost |
-|---|---|
-| API Gateway | About $1 |
-| Lambda | Under $1 |
-| ECS Fargate | Billed per vCPU-second and GB-second while tasks run |
-| EFS | Billed per GB stored |
-| **Total** | **$5 to $20**, depending on run duration |
+| Resource | Billed | Pricing |
+|---|---|---|
+| ECS Fargate | Per vCPU and GB of memory, by the second, while runs execute | [Fargate](https://aws.amazon.com/fargate/pricing/) |
+| EFS, with `scalr_agent_cache_enabled = true` | Per GB stored. The `provisioned` throughput mode also bills every hour, even with no runs | [EFS](https://aws.amazon.com/efs/pricing/) |
 
 ## Troubleshooting
 
@@ -225,4 +224,4 @@ curl -s https://scalr.io/.well-known/allowlist.txt
 | `ConflictException` in Lambda logs | A retry reused a client token with different launch parameters, for example after a new task definition revision | Keep launch settings stable while Scalr retries. The webhook returns `502` |
 | Agent exits right after it starts, with `already taken, canceled or finished` in its log | The run was canceled, or another agent took the task, before this container connected | Expected. The container stops instead of waiting idle |
 | ECS task fails to start | Image pull error or resource limits | Check the CloudWatch logs and verify that the image exists |
-| Slow first run | The agent downloads OpenTofu or Terraform and the providers into the empty EFS cache | Expected. Later runs use the cache |
+| Slow first run with the cache | The agent downloads OpenTofu or Terraform and the providers into the empty EFS cache | Expected. Later runs use the cache |

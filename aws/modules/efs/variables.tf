@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Name prefix for EFS resources"
+  description = "Name prefix for the cache resources, such as the VPC name"
   type        = string
 }
 
@@ -18,8 +18,13 @@ variable "subnet_ids" {
   type        = list(string)
 }
 
+variable "throughput_mode" {
+  description = "EFS throughput mode: elastic, bursting, or provisioned"
+  type        = string
+}
+
 variable "provisioned_throughput" {
-  description = "Provisioned throughput for EFS in MiB/s"
+  description = "EFS throughput in MiB/s for the provisioned throughput mode"
   type        = number
-  default     = 100
+  default     = null
 }

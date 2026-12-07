@@ -2,11 +2,22 @@ resource "aws_efs_file_system" "cache" {
   creation_token = "${var.name}-cache"
 
   performance_mode                = "generalPurpose"
-  throughput_mode                 = "provisioned"
-  provisioned_throughput_in_mibps = var.provisioned_throughput
+  throughput_mode                 = var.throughput_mode
+  provisioned_throughput_in_mibps = var.throughput_mode == "provisioned" ? var.provisioned_throughput : null
 
   tags = {
     Name = "${var.name}-cache"
+  }
+
+  lifecycle {
+    precondition {
+      condition     = var.throughput_mode != "provisioned" || var.provisioned_throughput != null
+      error_message = "The provisioned throughput mode needs scalr_agent_cache_provisioned_throughput."
+    }
+
+    # Earlier releases created the token as "<name>-cache-cache". A new token replaces the
+    # file system, so an existing deployment keeps its old one.
+    ignore_changes = [creation_token]
   }
 }
 
@@ -18,7 +29,7 @@ resource "aws_efs_mount_target" "cache" {
 }
 
 resource "aws_security_group" "efs" {
-  name        = "${var.name}-efs-sg"
+  name        = "${var.name}-cache-efs-sg"
   description = "Security group for EFS"
   vpc_id      = var.vpc_id
 
@@ -37,7 +48,7 @@ resource "aws_security_group" "efs" {
   }
 
   tags = {
-    Name = "${var.name}-efs-sg"
+    Name = "${var.name}-cache-efs-sg"
   }
 }
 
@@ -66,6 +77,6 @@ resource "aws_efs_access_point" "scalr_agent_cache" {
   }
 
   tags = {
-    Name = "${var.name}-access-point"
+    Name = "${var.name}-cache-access-point"
   }
 }

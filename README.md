@@ -33,7 +33,7 @@ flowchart LR
     accDescr: Scalr sends a webhook to an API gateway. The webhook endpoint authenticates the request and starts a single-run agent container. The agent mounts a persistent provider and module cache and connects back to Scalr to execute the run.
     scalr[Scalr] -- "webhook" --> gateway[Webhook endpoint<br/>authenticates request]
     gateway -- "starts" --> agent[Agent container<br/>executes one run]
-    agent -- "mounts" --> cache[(Persistent cache<br/>stores downloads)]
+    agent -- "mounts" --> cache[(Optional persistent cache<br/>stores downloads)]
     agent -. "connects back" .-> scalr
 ```
 
@@ -41,7 +41,7 @@ flowchart LR
 2. The API gateway authenticates the request with an API key.
 3. The webhook endpoint starts a container with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`): an ECS Fargate task on AWS, or a Container Apps Job execution on Azure. The run executes in that container, not in the endpoint.
 4. The agent connects to Scalr, executes the run, and exits.
-5. The persistent cache keeps OpenTofu and Terraform binaries, providers, and modules between runs.
+5. With `scalr_agent_cache_enabled = true`, a persistent cache keeps OpenTofu and Terraform binaries, providers, and modules between runs.
 
 ## Platforms
 
@@ -56,7 +56,7 @@ flowchart LR
 
 ## Prerequisites
 
-- Terraform 1.1 or later, or OpenTofu.
+- Terraform 1.2 or later, or OpenTofu.
 - A Scalr account, its ID, and an API token.
 - The AWS CLI or the Azure CLI, authenticated to the target account.
 

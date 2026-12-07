@@ -37,7 +37,7 @@ flowchart LR
     job -. "connects back" .-> scalr
 ```
 
-API Management (APIM) authenticates each webhook using the subscription key in the `Ocp-Apim-Subscription-Key` header. It uses its managed identity to start a Container Apps Job execution. The agent container runs in single-run mode (`SCALR_AGENT_SINGLE=true`). It starts in 5 to 15 seconds, connects to Scalr, executes the run, and exits. The agent cache is on an Azure Files share, so later runs skip the downloads of OpenTofu and Terraform binaries, providers, and modules.
+API Management (APIM) authenticates each webhook using the subscription key in the `Ocp-Apim-Subscription-Key` header. It uses its managed identity to start a Container Apps Job execution. The agent container runs in single-run mode (`SCALR_AGENT_SINGLE=true`). It starts in 5 to 15 seconds, connects to Scalr, executes the run, and exits. With `scalr_agent_cache_enabled = true`, the agent cache is on an Azure Files share, so later runs skip the downloads of OpenTofu and Terraform binaries, providers, and modules.
 
 ### Webhook delivery
 
@@ -84,7 +84,9 @@ To upgrade a deployment, see [Upgrade](../README.md#upgrade).
 | `job_timeout` | Seconds a job execution can run before Container Apps stops it | `3600` |
 | `max_parallel_runs` | Maximum number of concurrent job executions | `10` |
 | `agent_environment` | Extra environment variables for the agent container. See [Agent configuration](#agent-configuration) | `{}` |
-| `scalr_agent_cache_enabled` | Keep the agent cache on a persistent volume shared by all runs of the pool. See the tip in [Security](#security) | `true` |
+| `scalr_agent_cache_enabled` | Keep the agent cache on a persistent volume shared by all runs of the pool. See the tip in [Security](#security) | `false` |
+| `scalr_agent_cache_access_tier` | [Access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) of the agent cache share: `TransactionOptimized`, `Hot`, or `Cool` | `TransactionOptimized` |
+| `scalr_agent_cache_quota_gb` | Size limit of the agent cache share in GiB | `50` |
 
 ### Agent configuration
 
@@ -121,21 +123,17 @@ The values are stored in plain text in the Container Apps Job. Do not put secret
 | Container Apps Job | Runs the Scalr agent on demand |
 | API Management (Consumption) | Webhook endpoint with subscription key authentication |
 | Container Registry (Basic) | Mirrors the agent image from Docker Hub |
-| Storage account and file share | Persistent agent cache: OpenTofu and Terraform binaries, providers, and modules |
+| Storage account and file share | Persistent agent cache, with `scalr_agent_cache_enabled = true` |
 
 ## Cost estimate
 
-Estimated monthly cost for 1,000 to 2,000 runs per month:
+Most of the cost comes from these resources. The others, such as API Management and the cache storage, add little.
 
-| Resource | Cost |
-|---|---|
-| API Management (Consumption) | Free for the first 1 million calls per month |
-| Container Apps Job | About $0.000012 per vCPU-second and $0.000002 per GiB-second while executions run |
-| Container Registry (Basic) | About $5 |
-| Storage account (50 GB LRS) | About $1 |
-| **Total** | **$10 to $20**, depending on run duration |
-
-Container Apps Jobs have a free grant of 180,000 vCPU-seconds and 360,000 GiB-seconds per subscription per month.
+| Resource | Billed | Pricing |
+|---|---|---|
+| Container Apps Job | Per vCPU-second and GiB-second while runs execute, after a monthly free grant | [Container Apps](https://azure.microsoft.com/pricing/details/container-apps/) |
+| Container Apps environment network | Azure adds a load balancer and a public IP address to the environment. Both are billed every hour, even with no runs | [Load Balancer](https://azure.microsoft.com/pricing/details/load-balancer/) |
+| Container Registry (Basic) | Per day, even with no runs | [Container Registry](https://azure.microsoft.com/pricing/details/container-registry/) |
 
 ## Troubleshooting
 
@@ -193,4 +191,4 @@ az rest --method POST --uri \
 - **Network**: the Container Apps subnet has a network security group and is delegated to `Microsoft.App/environments`.
 
 > [!TIP]
-> All runs of the pool share the agent cache on the Azure Files share, including the OpenTofu and Terraform binaries. This suits a pool whose workspaces trust each other. For workspaces that must stay isolated, use a separate pool or set `scalr_agent_cache_enabled = false`.
+> All runs of the pool share the agent cache on the Azure Files share, including the OpenTofu and Terraform binaries. This suits a pool whose workspaces trust each other. For workspaces that must stay isolated, use a separate pool or keep `scalr_agent_cache_enabled = false`, the default.

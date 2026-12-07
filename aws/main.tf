@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.1"
+  required_version = ">= 1.2"
 
   required_providers {
     aws = {
@@ -63,10 +63,12 @@ module "efs" {
   count  = var.scalr_agent_cache_enabled ? 1 : 0
   source = "./modules/efs"
 
-  name       = "${var.vpc_name}-cache"
-  vpc_id     = module.networking.vpc_id
-  vpc_cidr   = "10.0.0.0/16"
-  subnet_ids = module.networking.public_subnet_ids
+  name                   = var.vpc_name
+  vpc_id                 = module.networking.vpc_id
+  vpc_cidr               = "10.0.0.0/16"
+  subnet_ids             = module.networking.public_subnet_ids
+  throughput_mode        = var.scalr_agent_cache_throughput_mode
+  provisioned_throughput = var.scalr_agent_cache_provisioned_throughput
 }
 
 module "lambda" {

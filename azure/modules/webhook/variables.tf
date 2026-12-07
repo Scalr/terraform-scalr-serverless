@@ -68,19 +68,25 @@ variable "storage_account_name" {
   description = "Azure Files storage account name for cache (optional)"
   type        = string
   default     = ""
+  # The root passes null when the cache is off.
+  nullable = false
 }
 
 variable "storage_account_key" {
   description = "Azure Files storage account key for cache (optional)"
   type        = string
   default     = ""
-  sensitive   = true
+  # The root passes null when the cache is off.
+  nullable  = false
+  sensitive = true
 }
 
 variable "scalr_agent_cache_share_name" {
   description = "Azure Files share for the agent cache"
   type        = string
   default     = ""
+  # The root passes null when the cache is off.
+  nullable = false
 }
 
 variable "job_timeout" {

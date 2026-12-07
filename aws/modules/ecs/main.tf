@@ -20,7 +20,7 @@ resource "aws_security_group" "ecs_tasks" {
   }
 
   tags = {
-    Name = "${var.cluster_name}-tasks"
+    Name = var.security_group_name
   }
 }
 
