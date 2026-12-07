@@ -30,11 +30,11 @@ config:
 ---
 flowchart LR
     accTitle: AWS serverless agent pool request flow
-    accDescr: Scalr sends a webhook to API Gateway. API Gateway checks the API key and, by default, the source IP, then invokes Lambda. Lambda calls ECS RunTask to start a single-run Fargate task. The agent mounts the EFS cache and connects back to Scalr to execute the run.
+    accDescr: Scalr sends a webhook to API Gateway. API Gateway checks the API key and, by default, the source IP, then invokes Lambda. Lambda calls ECS RunTask to start a single-run Fargate task. With the cache enabled, the agent mounts the EFS cache. The agent connects back to Scalr to execute the run.
     scalr[Scalr] -- "webhook" --> apigw[API Gateway<br/>authenticates webhook]
     apigw --> lambda[Lambda<br/>starts task]
     lambda --> ecs[ECS Fargate<br/>runs Scalr agent]
-    ecs -- "mounts" --> efs[(EFS<br/>stores downloads)]
+    ecs -- "mounts, if enabled" --> efs[(EFS cache, optional<br/>stores downloads)]
     ecs -. "connects back" .-> scalr
 ```
 
@@ -166,7 +166,7 @@ Most of the cost comes from these resources. The others, such as API Gateway, La
 | Resource | Billed | Pricing |
 |---|---|---|
 | ECS Fargate | Per vCPU and GB of memory, by the second, while runs execute | [Fargate](https://aws.amazon.com/fargate/pricing/) |
-| EFS, with `scalr_agent_cache_enabled = true` | Per GB stored. The `provisioned` throughput mode also bills every hour, even with no runs | [EFS](https://aws.amazon.com/efs/pricing/) |
+| EFS, with `scalr_agent_cache_enabled = true` | Per GB stored, and per GB read and written in the default `elastic` mode. The `provisioned` mode bills every hour instead, even with no runs | [EFS](https://aws.amazon.com/efs/pricing/) |
 
 ## Troubleshooting
 

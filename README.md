@@ -30,10 +30,10 @@ config:
 ---
 flowchart LR
     accTitle: Serverless agent pool request flow
-    accDescr: Scalr sends a webhook to an API gateway. The webhook endpoint authenticates the request and starts a single-run agent container. The agent mounts a persistent provider and module cache and connects back to Scalr to execute the run.
+    accDescr: Scalr sends a webhook to an API gateway. The webhook endpoint authenticates the request and starts a single-run agent container. With the cache enabled, the agent mounts a persistent provider and module cache. The agent connects back to Scalr to execute the run.
     scalr[Scalr] -- "webhook" --> gateway[Webhook endpoint<br/>authenticates request]
     gateway -- "starts" --> agent[Agent container<br/>executes one run]
-    agent -- "mounts" --> cache[(Optional persistent cache<br/>stores downloads)]
+    agent -- "mounts, if enabled" --> cache[(Optional persistent cache<br/>stores downloads)]
     agent -. "connects back" .-> scalr
 ```
 

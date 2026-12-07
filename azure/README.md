@@ -30,10 +30,10 @@ config:
 ---
 flowchart LR
     accTitle: Azure serverless agent pool request flow
-    accDescr: Scalr sends a webhook to API Management. API Management checks the subscription key and uses its managed identity to start a Container Apps Job execution. The single-run agent mounts the Azure Files cache and connects back to Scalr to execute the run.
+    accDescr: Scalr sends a webhook to API Management. API Management checks the subscription key and uses its managed identity to start a Container Apps Job execution. With the cache enabled, the single-run agent mounts the Azure Files cache. The agent connects back to Scalr to execute the run.
     scalr[Scalr] -- "webhook" --> apim[API Management<br/>authenticates webhook]
     apim -- "starts job" --> job[Container Apps Job<br/>runs Scalr agent]
-    job -- "mounts" --> files[(Azure Files<br/>stores downloads)]
+    job -- "mounts, if enabled" --> files[(Azure Files cache, optional<br/>stores downloads)]
     job -. "connects back" .-> scalr
 ```
 
