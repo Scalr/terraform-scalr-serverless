@@ -11,6 +11,9 @@ Each webhook from Scalr starts a container that executes one Terraform run and e
 - [Architecture](#architecture)
 - [Prerequisites](#prerequisites)
 - [Quick start](#quick-start)
+  - [AWS](#aws)
+  - [Azure](#azure)
+  - [Apply](#apply)
 - [Upgrade](#upgrade)
 - [Contributing](#contributing)
 - [License](#license)
@@ -46,9 +49,13 @@ flowchart LR
 
 ## Quick start
 
-Add the module of your platform to your configuration, then apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases). The platform guide covers every option, security, costs, and troubleshooting.
+Add the module of your platform to your configuration, then apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases).
 
-**AWS** ([guide](aws/README.md)): API Gateway and Lambda start each agent as an ECS Fargate task.
+### AWS
+
+API Gateway and Lambda receive the webhook and start each agent as an ECS Fargate task.
+
+Quick start example:
 
 ```hcl
 provider "aws" {
@@ -70,7 +77,13 @@ module "scalr_serverless" {
 }
 ```
 
-**Azure** ([guide](azure/README.md)): API Management starts each agent as a Container Apps Job execution.
+See the [AWS guide](aws/README.md) for full documentation.
+
+### Azure
+
+API Management receives the webhook and starts each agent as a Container Apps Job execution.
+
+Quick start example:
 
 ```hcl
 provider "azurerm" {
@@ -91,6 +104,10 @@ module "scalr_serverless" {
   # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 ```
+
+See the [Azure guide](azure/README.md) for full documentation.
+
+### Apply
 
 Set the Scalr provider settings and apply. On Azure, also export `ARM_SUBSCRIPTION_ID`:
 
