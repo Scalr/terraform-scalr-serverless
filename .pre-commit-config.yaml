@@ -45,7 +45,7 @@ repos:
         files: \.(tf|tfvars)$
       - id: terraform-docs
         name: terraform-docs
-        entry: sh -c 'for root in aws azure; do terraform-docs -c .terraform-docs.yml "$root"; done'
+        entry: sh -c 'set -e; for root in aws azure; do terraform-docs -c .terraform-docs.yml "$root"; done'
         language: system
         files: ^((aws|azure)/[^/]+\.tf|(aws|azure)/README\.md|\.terraform-docs\.yml)$
         pass_filenames: false

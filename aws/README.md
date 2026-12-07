@@ -163,7 +163,7 @@ Most of the cost comes from these resources. The others, such as API Gateway, La
 | ECS Fargate | Per vCPU and GB of memory, by the second, while runs execute | [Fargate](https://aws.amazon.com/fargate/pricing/) |
 | EFS, with `scalr_agent_cache_enabled = true` | Per GB stored, and per GB read and written in the default `elastic` mode. The `provisioned` mode bills every hour instead, even with no runs | [EFS](https://aws.amazon.com/efs/pricing/) |
 
-With no runs, the deployment costs under a dollar a month, including the cache in the default `elastic` mode. A cache in the `provisioned` mode, which you set yourself, adds an hourly throughput charge that can reach hundreds of dollars a month.
+With no runs, the deployment costs under a dollar a month. An enabled cache adds the EFS charges of the table above.
 
 ## Troubleshooting
 
@@ -193,7 +193,7 @@ API Gateway rejects a request with a wrong API key or from an IP address outside
 - If you call the webhook yourself, read the deployed key with `tofu output -raw api_key`.
 - Compare the source IP with the allowlist:
 
-  ```bash
+  ```shell
   curl -s https://scalr.io/.well-known/allowlist.txt
   ```
 
@@ -203,7 +203,7 @@ API Gateway rejects a request with a wrong API key or from an IP address outside
 
 ECS rejected the task launch. Find the Lambda records of the delivery by the agent task ID, which Scalr sends in the `Idempotency-Key` header:
 
-```bash
+```shell
 aws logs filter-log-events --log-group-name /aws/lambda/scalr-agent \
   --filter-pattern '{ $.idempotency_key = "<agent-task-id>*" }'
 ```
@@ -215,7 +215,7 @@ aws logs filter-log-events --log-group-name /aws/lambda/scalr-agent \
 
 ECS already started a task for this `Idempotency-Key`, and still keeps its token: for 24 hours, or until one hour after the task stopped, whichever comes first. This is expected: Scalr retries reuse the key, and the module starts one task per key. To start a task by hand, send a new key:
 
-```bash
+```shell
 curl -s -X POST "$(tofu output -raw webhook_url)" \
   -H "x-api-key: $(tofu output -raw api_key)" \
   -H "Idempotency-Key: manual-$(date +%s)" \
@@ -229,7 +229,7 @@ A successful request returns `202` with the ECS task ARN.
 
 The image cannot be pulled, or the task exceeds its CPU or memory limits. Read the stop reason of recent tasks:
 
-```bash
+```shell
 aws ecs list-tasks --cluster scalr-agent-pool-cluster --desired-status STOPPED
 aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn> \
   --query 'tasks[].{task: stoppedReason, containers: containers[].reason}'
@@ -237,7 +237,7 @@ aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn> \
 
 Check that `ecs_image` exists, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. The agent logs are in CloudWatch:
 
-```bash
+```shell
 aws logs filter-log-events --log-group-name /ecs/scalr-agent-pool-cluster
 ```
 

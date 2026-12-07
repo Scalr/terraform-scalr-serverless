@@ -186,7 +186,7 @@ The other commands use the default resource names. Replace them if you set `reso
 
 The `Microsoft.App` resource provider is not registered in the subscription. The azurerm provider registers it with `resource_provider_registrations = "extended"`, as in the quick start, but a restricted service principal cannot. Register it yourself:
 
-```bash
+```shell
 az provider register --namespace Microsoft.App
 ```
 
@@ -194,7 +194,7 @@ az provider register --namespace Microsoft.App
 
 The subscription key does not match the deployed one. If you call the webhook yourself, read the key with `tofu output -raw api_key`. To test the webhook:
 
-```bash
+```shell
 curl -s -X POST "$(tofu output -raw webhook_url)" \
   -H "Ocp-Apim-Subscription-Key: $(tofu output -raw api_key)" \
   -H "Content-Type: application/json" -d '{}'
@@ -206,7 +206,7 @@ A successful request returns `200` with the job execution ID. Each request start
 
 The agent token or the Scalr URL is wrong, or the agent cannot reach Scalr. List the executions and read the agent log of one:
 
-```bash
+```shell
 az containerapp job execution list \
   --resource-group scalr-serverless-rg --name scalr-agent-agent -o table
 az containerapp job logs show \
@@ -224,7 +224,7 @@ Scalr retried a delivery after an execution had already started. The Container A
 
 Stop it by name:
 
-```bash
+```shell
 az containerapp job stop \
   --resource-group scalr-serverless-rg --name scalr-agent-agent \
   --job-execution-name <execution-name>
