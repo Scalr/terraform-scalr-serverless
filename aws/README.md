@@ -167,7 +167,11 @@ With no runs, the deployment costs under a dollar a month, including the cache i
 
 ## Troubleshooting
 
-The `tofu output` commands need the module outputs in your configuration:
+This section lists common issues and how to fix them.
+
+If your problem is not listed, or you are not sure what went wrong, [open an issue](https://github.com/Scalr/terraform-scalr-serverless/issues). Questions are welcome too. Include the module version, the error, and the webhook response from the delivery in Scalr, and remove secrets such as the API key.
+
+Some entries run `tofu output`. These commands need the module outputs in your configuration:
 
 ```hcl
 output "webhook_url" {
