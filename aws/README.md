@@ -35,7 +35,7 @@ flowchart LR
     accTitle: AWS serverless agent pool request flow
     accDescr: Scalr sends a webhook to API Gateway. API Gateway checks the API key and, by default, the source IP, then invokes Lambda. Lambda calls ECS RunTask to start a single-run Fargate task. With the cache enabled, the agent mounts the EFS cache. The agent connects back to Scalr to execute the run.
     scalr[Scalr] -- "sends webhook<br/>for a queued run" --> apigw[API Gateway]
-    apigw -- "authenticates webhook,<br/>invokes function" --> lambda[Lambda]
+    apigw -- "authenticates webhook" --> lambda[Lambda]
     lambda -- "starts agent container" --> ecs[ECS Fargate]
     ecs -- "mounts, if enabled" --> efs[(Optional EFS cache)]
     ecs -. "agent connects back,<br/>executes one run" .-> scalr
