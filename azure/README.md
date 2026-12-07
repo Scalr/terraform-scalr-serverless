@@ -33,10 +33,10 @@ config:
 flowchart LR
     accTitle: Azure serverless agent pool request flow
     accDescr: Scalr sends a webhook to API Management. API Management checks the subscription key and uses its managed identity to start a Container Apps Job execution. With the cache enabled, the single-run agent mounts the Azure Files cache. The agent connects back to Scalr to execute the run.
-    scalr[Scalr] -- "webhook" --> apim[API Management<br/>authenticates webhook]
-    apim -- "starts job" --> job[Container Apps Job<br/>runs Scalr agent]
-    job -- "mounts, if enabled" --> files[(Azure Files cache, optional<br/>stores downloads)]
-    job -. "connects back" .-> scalr
+    scalr[Scalr] -- "sends webhook<br/>for a queued run" --> apim[API Management]
+    apim -- "authenticates webhook,<br/>starts agent container" --> job[Container Apps Job]
+    job -- "mounts, if enabled" --> files[(Optional Azure Files cache)]
+    job -. "agent connects back,<br/>executes one run" .-> scalr
 ```
 
 API Management (APIM) authenticates each webhook using the subscription key in the `Ocp-Apim-Subscription-Key` header. It uses its managed identity to start a Container Apps Job execution. The agent container runs in single-run mode (`SCALR_AGENT_SINGLE=true`). It starts in 5 to 15 seconds, connects to Scalr, executes the run, and exits. With the cache enabled, the agent keeps its cache on an Azure Files share. See [Cache persistence](#cache-persistence).

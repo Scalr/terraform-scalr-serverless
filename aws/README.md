@@ -34,11 +34,11 @@ config:
 flowchart LR
     accTitle: AWS serverless agent pool request flow
     accDescr: Scalr sends a webhook to API Gateway. API Gateway checks the API key and, by default, the source IP, then invokes Lambda. Lambda calls ECS RunTask to start a single-run Fargate task. With the cache enabled, the agent mounts the EFS cache. The agent connects back to Scalr to execute the run.
-    scalr[Scalr] -- "webhook" --> apigw[API Gateway<br/>authenticates webhook]
-    apigw --> lambda[Lambda<br/>starts task]
-    lambda --> ecs[ECS Fargate<br/>runs Scalr agent]
-    ecs -- "mounts, if enabled" --> efs[(EFS cache, optional<br/>stores downloads)]
-    ecs -. "connects back" .-> scalr
+    scalr[Scalr] -- "sends webhook<br/>for a queued run" --> apigw[API Gateway]
+    apigw -- "authenticates webhook,<br/>invokes function" --> lambda[Lambda]
+    lambda -- "starts agent container" --> ecs[ECS Fargate]
+    ecs -- "mounts, if enabled" --> efs[(Optional EFS cache)]
+    ecs -. "agent connects back,<br/>executes one run" .-> scalr
 ```
 
 API Gateway authenticates each webhook using the API key in the `x-api-key` header and, by default, checks that the source IP is on the Scalr allowlist. It then invokes Lambda, which calls ECS `RunTask` to start a Fargate task with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`). The task starts in 10 to 20 seconds. The run executes in the Fargate task, so the 15-minute Lambda limit does not apply to it. The agent connects to Scalr, executes the run, and exits. With the cache enabled, the agent keeps its cache on EFS. See [Cache persistence](#cache-persistence).

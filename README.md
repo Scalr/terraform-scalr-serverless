@@ -20,7 +20,7 @@ Each webhook from Scalr starts a container that executes one Terraform run and e
 ## Architecture
 
 1. After the Scalr platform queues a Scalr run, it sends a webhook to the configured serverless API gateway endpoint.
-2. The webhook endpoint authorizes the request. It runs on the cloud's serverless API platform, such as API Gateway and Lambda on AWS or API Management on Azure.
+2. The webhook endpoint authenticates the webhook. It runs on the cloud's serverless API platform, such as API Gateway and Lambda on AWS or API Management on Azure.
 3. The serverless API platform starts a Scalr agent container on the cloud's container platform, such as an ECS Fargate task on AWS or a Container Apps Job on Azure. A run can take longer than the serverless platform's time limit, so the agent runs in a container.
 4. The agent connects to Scalr, executes the run, and exits.
 
@@ -34,9 +34,9 @@ config:
 ---
 flowchart LR
     accTitle: Serverless agent pool request flow
-    accDescr: Scalr sends a webhook to the webhook endpoint, API Gateway and Lambda on AWS or API Management on Azure. The endpoint authorizes the request and starts a single-run agent container, an ECS Fargate task on AWS or a Container Apps Job execution on Azure. The agent connects back to Scalr to execute the run.
+    accDescr: Scalr sends a webhook to the webhook endpoint, API Gateway and Lambda on AWS or API Management on Azure. The endpoint authenticates the webhook and starts a single-run agent container, an ECS Fargate task on AWS or a Container Apps Job execution on Azure. The agent connects back to Scalr to execute the run.
     scalr[Scalr] -- "sends webhook<br/>for a queued run" --> gateway[Webhook endpoint]
-    gateway -- "authorizes request,<br/>starts agent container" --> agent[Container platform]
+    gateway -- "authenticates webhook,<br/>starts agent container" --> agent[Container platform]
     agent -. "agent connects back,<br/>executes one run" .-> scalr
 ```
 
