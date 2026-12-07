@@ -160,6 +160,8 @@ Most of the cost comes from these resources. The others, such as API Management 
 | Container Apps environment network | Azure adds a load balancer and a public IP address to the environment. Both are billed every hour, even with no runs | [Load Balancer](https://azure.microsoft.com/pricing/details/load-balancer/) |
 | Container Registry (Basic) | Per day, even with no runs | [Container Registry](https://azure.microsoft.com/pricing/details/container-registry/) |
 
+With no runs, the registry and the load balancer and public IP address that Azure adds to the environment still cost tens of dollars a month.
+
 ## Troubleshooting
 
 The `tofu output` commands need the module outputs in your configuration:

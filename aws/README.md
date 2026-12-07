@@ -163,6 +163,8 @@ Most of the cost comes from these resources. The others, such as API Gateway, La
 | ECS Fargate | Per vCPU and GB of memory, by the second, while runs execute | [Fargate](https://aws.amazon.com/fargate/pricing/) |
 | EFS, with `scalr_agent_cache_enabled = true` | Per GB stored, and per GB read and written in the default `elastic` mode. The `provisioned` mode bills every hour instead, even with no runs | [EFS](https://aws.amazon.com/efs/pricing/) |
 
+With no runs, the deployment costs under a dollar a month, including the cache in the default `elastic` mode. A cache in the `provisioned` mode, which you set yourself, adds an hourly throughput charge that can reach hundreds of dollars a month.
+
 ## Troubleshooting
 
 The `tofu output` commands need the module outputs in your configuration:
