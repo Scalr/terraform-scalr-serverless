@@ -50,6 +50,7 @@ Each response reports the launcher version in the `Scalr-Launcher-Version` heade
 ## Prerequisites
 
 - The Azure CLI, signed in with `az login` to the target subscription. The module imports the agent image with `az acr import`, also when the azurerm provider uses another [authentication method](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs). Set the subscription with `ARM_SUBSCRIPTION_ID`.
+- A POSIX shell at `/bin/sh` for the image import, such as on Linux, macOS, or WSL on Windows.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 
 For the Terraform and provider versions, see [Requirements](#requirements).
@@ -140,7 +141,7 @@ Drawbacks:
 - The share adds cost. See [Cost estimate](#cost-estimate).
 - All runs share the throughput of the share, so many concurrent runs can slow each other down.
 
-Turning the cache on or off replaces the Container Apps Job, which stops its running executions. Apply when no runs are in progress.
+Turning the cache on or off replaces the Container Apps Job, which stops its running executions. Apply when no runs are in progress. Until the new role assignment takes effect, webhooks can fail with `403`, and Scalr retries them.
 
 The `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables set the share's [access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) and size limit. When the cache reaches the limit, runs fail to write to it.
 
@@ -253,7 +254,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 
 | Name | Version |
 | ---- | ------- |
-| terraform | >= 1.4 |
+| terraform | >= 1.10 |
 | azurerm | ~> 4.0 |
 
 ### Modules

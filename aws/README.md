@@ -209,7 +209,7 @@ aws logs filter-log-events --log-group-name /aws/lambda/scalr-agent \
 ```
 
 - `ECS could not launch the task`: the `reason` in the logged `failures` list says why, for example a missing image or no Fargate capacity.
-- `ConflictException`: a retry reused the client token with different launch parameters, for example after an apply created a new task definition revision. Scalr retries with the same key, so avoid applying while runs are queued.
+- `ConflictException`: a retry reused the client token with different launch parameters, for example after an apply changed the subnets or the security group. Scalr retries with the same key, so avoid applying while runs are queued.
 
 ### Webhook returns `202` but no new task starts
 
@@ -256,7 +256,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 
 | Name | Version |
 | ---- | ------- |
-| terraform | >= 1.2 |
+| terraform | >= 1.10 |
 | archive | ~> 2.0 |
 | aws | ~> 5.76 |
 | http | ~> 3.0 |
