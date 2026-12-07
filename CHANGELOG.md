@@ -4,7 +4,7 @@ This file lists the changes that affect deployments of the AWS and Azure modules
 
 Each entry names the platform it affects. A breaking entry says what to do before you apply the new version.
 
-## Unreleased
+## [0.1.0](https://github.com/Scalr/terraform-scalr-serverless/tree/v0.1.0) (Unreleased)
 
 ### Breaking
 
