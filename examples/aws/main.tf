@@ -16,18 +16,21 @@ terraform {
 }
 
 provider "aws" {
-  region = "us-east-1"
+  region = "us-east-1" # AWS region
 }
 
 module "scalr_serverless" {
-  # Outside this repository, use "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>".
-  source = "../../aws"
+  source = "../../aws" # Outside this repository: git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>
 
-  agent_pool_name  = "aws-serverless" # Name of the pool in Scalr
-  ecs_limit_cpu    = 4096             # CPU units per run (1024 = 1 vCPU)
-  ecs_limit_memory = 8192             # Memory per run in MB
+  agent_pool_name  = "aws-serverless" # Scalr pool name
+  ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
+  ecs_limit_memory = 8192             # Memory per run, MB
 
-  # scalr_agent_cache_enabled = true # Share binaries and providers between runs. Only for workspaces that trust each other
+  agent_environment = { # Extra agent options
+    SCALR_AGENT_NAME = "aws-serverless"
+  }
+
+  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 
 output "agent_pool_id" {

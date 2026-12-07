@@ -17,22 +17,21 @@ terraform {
 }
 
 provider "azurerm" {
-  features {}
-  # Registers Microsoft.App and the other resource providers the module needs.
-  resource_provider_registrations = "extended"
+  features {}                                  # Required by azurerm
+  resource_provider_registrations = "extended" # Registers Microsoft.App
 }
 
 module "scalr_serverless" {
-  # Outside this repository, use "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=<tag>".
-  source = "../../azure"
+  source = "../../azure" # Outside this repository: git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=<tag>
 
-  name_prefix         = "scalr-acme"       # Must be globally unique: it names the API Management, registry, and storage account
+  name_prefix         = "scalr-acme"       # Globally unique name prefix
   azure_location      = "eastus"           # Azure region
-  agent_pool_name     = "azure-serverless" # Name of the pool in Scalr
+  agent_pool_name     = "azure-serverless" # Scalr pool name
   container_cpu       = 4                  # CPU cores per run
-  container_memory_gb = 8                  # Memory per run in GB, 2 GB per CPU core
+  container_memory_gb = 8                  # Memory per run, GB
+  max_parallel_runs   = 10                 # Concurrent runs
 
-  # scalr_agent_cache_enabled = true # Share binaries and providers between runs. Only for workspaces that trust each other
+  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 
 output "agent_pool_id" {

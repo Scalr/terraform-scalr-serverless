@@ -22,8 +22,6 @@ Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serve
 
 ## Architecture
 
-Solid arrows show how a webhook starts an agent and how the agent accesses its cache. The dotted arrow shows the agent's separate connection back to Scalr during the run.
-
 ```mermaid
 ---
 config:
@@ -62,20 +60,21 @@ Add the module to your configuration. Replace `v0.1.0` with the latest tag from 
 
 ```hcl
 provider "azurerm" {
-  features {}
-  resource_provider_registrations = "extended"
+  features {}                                  # Required by azurerm
+  resource_provider_registrations = "extended" # Registers Microsoft.App
 }
 
 module "scalr_serverless" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0"
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
 
-  name_prefix         = "scalr-acme"       # Must be globally unique: it names the API Management, registry, and storage account
+  name_prefix         = "scalr-acme"       # Globally unique name prefix
   azure_location      = "eastus"           # Azure region
-  agent_pool_name     = "azure-serverless" # Name of the pool in Scalr
+  agent_pool_name     = "azure-serverless" # Scalr pool name
   container_cpu       = 4                  # CPU cores per run
-  container_memory_gb = 8                  # Memory per run in GB, 2 GB per CPU core
+  container_memory_gb = 8                  # Memory per run, GB
+  max_parallel_runs   = 10                 # Concurrent runs
 
-  # scalr_agent_cache_enabled = true # Share binaries and providers between runs. Only for workspaces that trust each other
+  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 ```
 
@@ -141,7 +140,7 @@ Benefits:
 
 Drawbacks:
 
-- All runs of the pool share the cache, including the binaries that later runs execute. A run in one workspace can change what runs in other workspaces execute. Enable the cache only for a pool whose workspaces trust each other, and use a separate pool for workspaces that must stay isolated.
+- All runs of the pool share the cache, including the binaries that later runs execute. A run in one workspace can change what runs in other workspaces execute. Enable the cache only for a pool whose workspaces share one security perimeter, and use a separate pool for workspaces that must stay isolated.
 - The share adds cost. See [Cost estimate](#cost-estimate).
 - All runs share the throughput of the share, so many concurrent runs can slow each other down.
 

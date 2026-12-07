@@ -9,9 +9,6 @@ Each webhook from Scalr starts a container that executes one Terraform run and e
 ## Contents
 
 - [Architecture](#architecture)
-- [Platforms](#platforms)
-  - [AWS](#aws)
-  - [Azure](#azure)
 - [Prerequisites](#prerequisites)
 - [Quick start](#quick-start)
 - [Upgrade](#upgrade)
@@ -20,7 +17,11 @@ Each webhook from Scalr starts a container that executes one Terraform run and e
 
 ## Architecture
 
-Solid arrows show how a webhook starts an agent and how the agent accesses its cache. The dotted arrow shows the agent's separate connection back to Scalr during the run.
+1. Scalr queues a Terraform run and sends a webhook to the configured endpoint.
+2. The webhook endpoint authenticates the request: API Gateway checks the API key and the Scalr IP address on AWS, and API Management checks the subscription key on Azure.
+3. The webhook endpoint starts a container with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`): an ECS Fargate task on AWS, or a Container Apps Job execution on Azure. The run executes in that container, not in the endpoint.
+4. The agent connects to Scalr, executes the run, and exits.
+5. With `scalr_agent_cache_enabled = true`, a persistent cache keeps OpenTofu and Terraform binaries and providers between runs.
 
 ```mermaid
 ---
@@ -32,30 +33,12 @@ config:
 ---
 flowchart LR
     accTitle: Serverless agent pool request flow
-    accDescr: Scalr sends a webhook to an API gateway. The webhook endpoint authenticates the request and starts a single-run agent container. With the cache enabled, the agent mounts a persistent provider and module cache. The agent connects back to Scalr to execute the run.
-    scalr[Scalr] -- "webhook" --> gateway[Webhook endpoint<br/>authenticates request]
-    gateway -- "starts" --> agent[Agent container<br/>executes one run]
-    agent -- "mounts, if enabled" --> cache[(Optional persistent cache<br/>stores downloads)]
+    accDescr: Scalr sends a webhook to the webhook endpoint, API Gateway and Lambda on AWS or API Management on Azure. The endpoint authenticates the request and starts a single-run agent container, an ECS Fargate task on AWS or a Container Apps Job execution on Azure. With the cache enabled, the agent mounts a persistent cache, EFS on AWS or Azure Files on Azure. The agent connects back to Scalr to execute the run.
+    scalr[Scalr] -- "webhook" --> gateway["Webhook endpoint<br/>authenticates request<br/><i>AWS: API Gateway and Lambda</i><br/><i>Azure: API Management</i>"]
+    gateway -- "starts" --> agent["Agent container<br/>executes one run<br/><i>AWS: ECS Fargate task</i><br/><i>Azure: Container Apps Job</i>"]
+    agent -- "mounts, if enabled" --> cache[("Optional persistent cache<br/>stores downloads<br/><i>AWS: EFS</i><br/><i>Azure: Azure Files</i>")]
     agent -. "connects back" .-> scalr
 ```
-
-1. Scalr queues a Terraform run and sends a webhook to the configured endpoint.
-2. The webhook endpoint authenticates the request.
-3. The webhook endpoint starts a container with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`): an ECS Fargate task on AWS, or a Container Apps Job execution on Azure. The run executes in that container, not in the endpoint.
-4. The agent connects to Scalr, executes the run, and exits.
-5. With `scalr_agent_cache_enabled = true`, a persistent cache keeps OpenTofu and Terraform binaries and providers between runs.
-
-## Platforms
-
-Choose the platform that runs your agents. Each guide covers its configuration, security, costs, and troubleshooting.
-
-### AWS
-
-API Gateway receives the webhook and invokes a Lambda function, which starts the agent as an ECS Fargate task. With the cache enabled, the agent keeps it on EFS. See the [AWS guide](aws/README.md).
-
-### Azure
-
-API Management receives the webhook and starts the agent as a Container Apps Job execution. With the cache enabled, the agent keeps it on an Azure Files share. See the [Azure guide](azure/README.md).
 
 ## Prerequisites
 
@@ -65,32 +48,49 @@ API Management receives the webhook and starts the agent as a Container Apps Job
 
 ## Quick start
 
-Add the module for your platform to your configuration. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases).
+Add the module of your platform to your configuration, then apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases). The platform guide covers every option, security, costs, and troubleshooting.
 
-AWS:
+**AWS** ([guide](aws/README.md)): API Gateway and Lambda start each agent as an ECS Fargate task.
 
 ```hcl
 provider "aws" {
-  region = "us-east-1"
+  region = "us-east-1" # AWS region
 }
 
 module "scalr_serverless" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0"
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
+
+  agent_pool_name  = "aws-serverless" # Scalr pool name
+  ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
+  ecs_limit_memory = 8192             # Memory per run, MB
+
+  agent_environment = { # Extra agent options
+    SCALR_AGENT_NAME = "aws-serverless"
+  }
+
+  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 ```
 
-Azure:
+**Azure** ([guide](azure/README.md)): API Management starts each agent as a Container Apps Job execution.
 
 ```hcl
 provider "azurerm" {
-  features {}
-  resource_provider_registrations = "extended"
+  features {}                                  # Required by azurerm
+  resource_provider_registrations = "extended" # Registers Microsoft.App
 }
 
 module "scalr_serverless" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0"
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
 
-  name_prefix = "scalr-acme" # Must be globally unique: it names the API Management, registry, and storage account
+  name_prefix         = "scalr-acme"       # Globally unique name prefix
+  azure_location      = "eastus"           # Azure region
+  agent_pool_name     = "azure-serverless" # Scalr pool name
+  container_cpu       = 4                  # CPU cores per run
+  container_memory_gb = 8                  # Memory per run, GB
+  max_parallel_runs   = 10                 # Concurrent runs
+
+  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 ```
 
@@ -101,7 +101,7 @@ export SCALR_HOSTNAME=example.scalr.io SCALR_ACCOUNT_ID=acc-xxxxxxxx SCALR_TOKEN
 tofu init && tofu apply
 ```
 
-The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. The platform guides list the variables, and [examples](examples) has a complete configuration for each platform.
+The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. [examples](examples) has a complete configuration for each platform.
 
 ## Upgrade
 

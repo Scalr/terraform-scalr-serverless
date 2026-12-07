@@ -23,8 +23,6 @@ Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serve
 
 ## Architecture
 
-Solid arrows show how a webhook starts an agent and how the agent accesses its cache. The dotted arrow shows the agent's separate connection back to Scalr during the run.
-
 ```mermaid
 ---
 config:
@@ -84,17 +82,21 @@ Add the module to your configuration. Replace `v0.1.0` with the latest tag from 
 
 ```hcl
 provider "aws" {
-  region = "us-east-1"
+  region = "us-east-1" # AWS region
 }
 
 module "scalr_serverless" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0"
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
 
-  agent_pool_name  = "aws-serverless" # Name of the pool in Scalr
-  ecs_limit_cpu    = 4096             # CPU units per run (1024 = 1 vCPU)
-  ecs_limit_memory = 8192             # Memory per run in MB
+  agent_pool_name  = "aws-serverless" # Scalr pool name
+  ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
+  ecs_limit_memory = 8192             # Memory per run, MB
 
-  # scalr_agent_cache_enabled = true # Share binaries and providers between runs. Only for workspaces that trust each other
+  agent_environment = { # Extra agent options
+    SCALR_AGENT_NAME = "aws-serverless"
+  }
+
+  # scalr_agent_cache_enabled = true # Shared cache, one security perimeter only
 }
 ```
 
@@ -145,7 +147,7 @@ Benefits:
 
 Drawbacks:
 
-- All runs of the pool share the cache, including the binaries that later runs execute. A run in one workspace can change what runs in other workspaces execute. Enable the cache only for a pool whose workspaces trust each other, and use a separate pool for workspaces that must stay isolated.
+- All runs of the pool share the cache, including the binaries that later runs execute. A run in one workspace can change what runs in other workspaces execute. Enable the cache only for a pool whose workspaces share one security perimeter, and use a separate pool for workspaces that must stay isolated.
 - The file system adds cost. See [Cost estimate](#cost-estimate).
 - All runs share the throughput of the file system, so many concurrent runs can slow each other down.
 
