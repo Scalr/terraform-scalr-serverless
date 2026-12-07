@@ -83,7 +83,7 @@ export SCALR_HOSTNAME=example.scalr.io SCALR_ACCOUNT_ID=acc-xxxxxxxx SCALR_TOKEN
 tofu init && tofu apply
 ```
 
-`AWS_PROFILE` selects another AWS profile. To deploy to another region, set `TF_VAR_aws_region`: the configuration passes `aws_region` to the provider, so `AWS_REGION` has no effect. Every variable has a default; create `terraform.tfvars` only to override one. Resource names must be unique in the account, so set `ecs_cluster_name`, `ecs_task_name`, and `lambda_function_name` for a second deployment.
+To deploy to another region, set `aws_region`. Every variable has a default; create `terraform.tfvars` only to override one. Resource names must be unique in the account, so set `ecs_cluster_name`, `ecs_task_name`, and `lambda_function_name` for a second deployment.
 
 The apply creates the AWS resources and the Scalr agent pool, and registers the webhook endpoint with Scalr.
 
