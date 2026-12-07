@@ -42,7 +42,7 @@ flowchart LR
 
 ## Prerequisites
 
-- Terraform 1.4 or later, or OpenTofu.
+- Terraform 1.2 or later on AWS and 1.4 or later on Azure, or OpenTofu.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 - Credentials for the cloud provider. On Azure, also set `ARM_SUBSCRIPTION_ID`.
 
@@ -69,7 +69,7 @@ module "scalr_serverless" {
   ecs_limit_memory = 8192             # Memory per run, MB
 
   agent_environment = { # Extra agent options
-    SCALR_AGENT_DEBUG = "true"
+    # SCALR_AGENT_DEBUG = "true"
   }
 
   # A persistent cache lets later runs skip the binary and provider downloads.
@@ -100,10 +100,9 @@ module "scalr_serverless" {
   agent_pool_name     = "azure-serverless" # Scalr pool name
   container_cpu       = 4                  # CPU cores per run
   container_memory_gb = 8                  # Memory per run, GB
-  max_parallel_runs   = 10                 # Concurrent runs
 
   agent_environment = { # Extra agent options
-    SCALR_AGENT_DEBUG = "true"
+    # SCALR_AGENT_DEBUG = "true"
   }
 
   # A persistent cache lets later runs skip the binary and provider downloads.

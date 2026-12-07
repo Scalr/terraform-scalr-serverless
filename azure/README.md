@@ -49,7 +49,7 @@ Each response reports the launcher version in the `Scalr-Launcher-Version` heade
 
 ## Prerequisites
 
-- The Azure CLI, signed in with `az login`, or another [azurerm authentication method](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs). Set the subscription with `ARM_SUBSCRIPTION_ID`.
+- The Azure CLI, signed in with `az login` to the target subscription. The module imports the agent image with `az acr import`, also when the azurerm provider uses another [authentication method](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs). Set the subscription with `ARM_SUBSCRIPTION_ID`.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 
 For the Terraform and provider versions, see [Requirements](#requirements).
@@ -72,10 +72,9 @@ module "scalr_serverless" {
   agent_pool_name     = "azure-serverless" # Scalr pool name
   container_cpu       = 4                  # CPU cores per run
   container_memory_gb = 8                  # Memory per run, GB
-  max_parallel_runs   = 10                 # Concurrent runs
 
   agent_environment = { # Extra agent options
-    SCALR_AGENT_DEBUG = "true"
+    # SCALR_AGENT_DEBUG = "true"
   }
 
   # A persistent cache lets later runs skip the binary and provider downloads.
@@ -104,7 +103,7 @@ An entry overrides the module's value for the same name, such as `SCALR_AGENT_LO
 
 The values are stored in plain text in the Container Apps Job. Do not put secrets in `agent_environment`.
 
-The webhook policy embeds the agent container, including these values, and API Management (Consumption) limits a policy to 16384 bytes. The plan fails when the values make the policy larger.
+The webhook policy embeds the agent container, including these values, and API Management (Consumption) limits a policy to 16384 bytes. The plan fails when the values make the policy larger, or the apply when a value is known only then.
 
 ### Agent image
 

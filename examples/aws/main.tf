@@ -27,7 +27,7 @@ module "scalr_serverless" {
   ecs_limit_memory = 8192             # Memory per run, MB
 
   agent_environment = { # Extra agent options
-    SCALR_AGENT_DEBUG = "true"
+    # SCALR_AGENT_DEBUG = "true"
   }
 
   # A persistent cache lets later runs skip the binary and provider downloads.
