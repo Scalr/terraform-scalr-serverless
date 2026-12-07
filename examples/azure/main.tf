@@ -3,7 +3,7 @@
 # ARM_SUBSCRIPTION_ID.
 
 terraform {
-  required_version = ">= 1.1"
+  required_version = ">= 1.4"
 
   required_providers {
     azurerm = {
@@ -26,6 +26,7 @@ module "scalr_serverless" {
   # Outside this repository, use "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=<tag>".
   source = "../../azure"
 
+  name_prefix         = "scalr-acme"       # Must be globally unique: it names the API Management, registry, and storage account
   azure_location      = "eastus"           # Azure region
   agent_pool_name     = "azure-serverless" # Name of the pool in Scalr
   container_cpu       = 4                  # CPU cores per run

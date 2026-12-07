@@ -59,7 +59,7 @@ API Management receives the webhook and starts the agent as a Container Apps Job
 
 ## Prerequisites
 
-- Terraform 1.2 or later, or OpenTofu.
+- Terraform 1.4 or later, or OpenTofu.
 - A Scalr account, its ID, and an API token.
 - The AWS CLI or the Azure CLI, authenticated to the target account.
 
@@ -89,6 +89,8 @@ provider "azurerm" {
 
 module "scalr_serverless" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0"
+
+  name_prefix = "scalr-acme" # Must be globally unique: it names the API Management, registry, and storage account
 }
 ```
 
@@ -118,7 +120,7 @@ Releases follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a mino
 1. Fork the repository.
 2. Create a feature branch.
 3. Install [uv](https://docs.astral.sh/uv/), [just](https://just.systems/), [OpenTofu](https://opentofu.org/), [terraform-docs](https://terraform-docs.io/), and [lychee](https://lychee.cli.rs/), then run `just setup`. The command installs the Python tools and a git hook that runs the checks on each commit.
-4. Run `just lint`, `just validate`, and `just test` to check your changes. CI runs the same checks.
+4. Run `just lint`, `just validate`, and `just test` to check your changes. CI runs the same checks. The tests use mocked providers, which need OpenTofu 1.8 or later, or Terraform 1.7 or later.
 5. For a change that affects deployments, add an entry to the Unreleased section of [CHANGELOG.md](CHANGELOG.md). If users must do more than change `ref` and apply, add an upgrade guide as `docs/UPGRADE-X.Y.Z.md` and link it from the changelog entry.
 6. Open a pull request. Maintainers publish releases as described in [RELEASING.md](RELEASING.md).
 

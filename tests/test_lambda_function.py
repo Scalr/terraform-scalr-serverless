@@ -169,6 +169,6 @@ def test_ecs_error_returns_502(ecs: Stubber, error_code: str) -> None:
 
 
 def test_azure_launcher_reports_the_same_version() -> None:
-    azure_module = Path(__file__).parent.parent / "azure/modules/webhook/main.tf"
+    azure_root = Path(__file__).parent.parent / "azure/main.tf"
 
-    assert f'launcher_version = "{lambda_function.LAUNCHER_VERSION}"' in azure_module.read_text()
+    assert f'launcher_version = "{lambda_function.LAUNCHER_VERSION}"' in azure_root.read_text()

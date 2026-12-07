@@ -23,6 +23,7 @@ variables {
   job_timeout         = 3600
   max_parallel_runs   = 10
   agent_environment   = {}
+  launcher_version    = "0.1.0"
 }
 
 run "webhook_starts_a_single_run_agent" {
@@ -88,7 +89,7 @@ run "storage_account_enables_the_cache" {
   }
 
   assert {
-    condition     = strcontains(azurerm_api_management_api_policy.webhook.xml_content, "<value>${local.launcher_version}</value>")
+    condition     = strcontains(azurerm_api_management_api_policy.webhook.xml_content, "<value>${var.launcher_version}</value>")
     error_message = "The webhook response must report the launcher version."
   }
 
@@ -96,4 +97,19 @@ run "storage_account_enables_the_cache" {
     condition     = strcontains(azurerm_api_management_api_policy.webhook.xml_content, "<value>azure-api-management</value>")
     error_message = "The webhook response must report the launcher type."
   }
+}
+
+run "policy_rejects_agent_environment_over_the_size_limit" {
+  command = plan
+
+  module {
+    source = "./modules/webhook"
+  }
+
+  variables {
+    # The policy embeds the agent container, so a long value exceeds the 16384-byte limit.
+    agent_environment = { SCALR_AGENT_NAME = format("%012000d", 0) }
+  }
+
+  expect_failures = [azurerm_api_management_api_policy.webhook]
 }

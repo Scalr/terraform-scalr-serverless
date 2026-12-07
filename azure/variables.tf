@@ -11,7 +11,7 @@ variable "resource_group_name" {
 }
 
 variable "name_prefix" {
-  description = "Prefix for all resource names"
+  description = "Prefix for all resource names. API Management, the registry, and the storage account need names that are unique across Azure"
   type        = string
   default     = "scalr-agent"
 }

@@ -108,3 +108,8 @@ variable "agent_environment" {
     error_message = "agent_environment cannot set SCALR_AGENT_TOKEN or SCALR_AGENT_SINGLE. The module sets them."
   }
 }
+
+variable "launcher_version" {
+  description = "Launcher version reported to Scalr in the Scalr-Launcher-Version response header"
+  type        = string
+}

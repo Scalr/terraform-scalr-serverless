@@ -20,7 +20,7 @@ For all changes in this release, see the [changelog](../CHANGELOG.md).
 4. Decide on the agent cache. It is now off by default, so the apply deletes the EFS file system or the storage account. To keep it, set `scalr_agent_cache_enabled = true`. On AWS, the cache then switches from 100 MiB/s provisioned throughput to `elastic`.
 5. Bring the state to your configuration. With local state, copy `terraform.tfstate` from `aws/` or `azure/` of the clone. With a remote backend, use the same backend or move the state with `tofu state pull` and `tofu state push`.
 6. Add the moved blocks for your platform to your configuration, as in the examples below.
-7. Run `tofu init && tofu plan`. Each resource shows `has moved to`. The plan creates and replaces nothing. It updates some tags in place, and deletes the cache unless you kept it.
+7. Run `tofu init && tofu plan`. Each resource shows `has moved to`. The plan creates and replaces nothing. It updates some tags in place, deletes the cache unless you kept it, and on Azure imports the agent image again.
 8. Run `tofu apply`. After the apply, you can remove the moved blocks.
 
 ## AWS example

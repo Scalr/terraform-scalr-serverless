@@ -40,65 +40,15 @@ resource "azurerm_api_management_api_policy" "webhook" {
   api_management_name = azurerm_api_management.this.name
   resource_group_name = var.resource_group_name
 
-  xml_content = <<-XML
-    <policies>
-      <inbound>
-        <base />
-        <send-request mode="new" response-variable-name="job-response" timeout="30" ignore-error="false">
-          <set-url>https://management.azure.com${azurerm_container_app_job.scalr_agent.id}/start?api-version=2024-03-01</set-url>
-          <set-method>POST</set-method>
-          <set-header name="Content-Type" exists-action="override">
-            <value>application/json</value>
-          </set-header>
-          <set-body>@{
-            // Scalr sends agent options, such as SCALR_AGENT_DEDICATED_TASK_ID, with each webhook.
-            JObject options = null;
-            try {
-              options = context.Request.Body.As<JObject>(preserveContent: true)["agent_environment"] as JObject;
-            } catch {
-              return "{}";
-            }
-            if (options == null) {
-              return "{}";
-            }
+  xml_content = local.policy_xml
 
-            var allowed = new JArray();
-            foreach (var option in options.Properties()) {
-              if (option.Value.Type != JTokenType.String) { continue; }
-              // Only options about the dedicated task. Any other option could point the agent,
-              // which holds the pool token, at another server or change how it trusts one.
-              if (!Regex.IsMatch(option.Name, @"^SCALR_AGENT_DEDICATED_[A-Z0-9_]+\z")) { continue; }
-              allowed.Add(new JObject(new JProperty("name", option.Name), new JProperty("value", (string)option.Value)));
-            }
-            if (allowed.Count == 0) {
-              return "{}";
-            }
-
-            // A start override replaces the image, resources and environment of the job's
-            // container, so it repeats them. The container keeps the job's volume mounts.
-            var container = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String("${base64encode(jsonencode(local.agent_container))}")));
-            var env = (JArray)container["env"];
-            foreach (JObject item in allowed) {
-              foreach (var existing in env.Where(e => (string)e["name"] == (string)item["name"]).ToList()) {
-                existing.Remove();
-              }
-              env.Add(item);
-            }
-            return new JObject(new JProperty("containers", new JArray(container))).ToString(Newtonsoft.Json.Formatting.None);
-          }</set-body>
-          <authentication-managed-identity resource="https://management.azure.com/" />
-        </send-request>
-        <return-response response-variable-name="job-response">
-          <set-header name="Scalr-Launcher-Type" exists-action="override">
-            <value>${local.launcher_type}</value>
-          </set-header>
-          <set-header name="Scalr-Launcher-Version" exists-action="override">
-            <value>${local.launcher_version}</value>
-          </set-header>
-        </return-response>
-      </inbound>
-    </policies>
-  XML
+  lifecycle {
+    precondition {
+      # API Management (Consumption) rejects a larger policy document.
+      condition     = length(local.policy_xml) <= 16384
+      error_message = "The webhook policy exceeds the API Management limit of 16384 bytes. It embeds the agent container, so shorten the agent_environment values."
+    }
+  }
 }
 
 resource "azurerm_api_management_subscription" "webhook" {
@@ -183,8 +133,65 @@ locals {
     )
   }
 
-  # Reported to Scalr in the Scalr-Launcher-Version response header. Bump it with each release.
-  launcher_version = "0.1.0"
+  policy_xml = <<-XML
+    <policies>
+      <inbound>
+        <base />
+        <send-request mode="new" response-variable-name="job-response" timeout="30" ignore-error="false">
+          <set-url>https://management.azure.com${azurerm_container_app_job.scalr_agent.id}/start?api-version=2024-03-01</set-url>
+          <set-method>POST</set-method>
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>@{
+            // Scalr sends agent options, such as SCALR_AGENT_DEDICATED_TASK_ID, with each webhook.
+            JObject options = null;
+            try {
+              options = context.Request.Body.As<JObject>(preserveContent: true)["agent_environment"] as JObject;
+            } catch {
+              return "{}";
+            }
+            if (options == null) {
+              return "{}";
+            }
+
+            var allowed = new JArray();
+            foreach (var option in options.Properties()) {
+              if (option.Value.Type != JTokenType.String) { continue; }
+              // Only options about the dedicated task. Any other option could point the agent,
+              // which holds the pool token, at another server or change how it trusts one.
+              if (!Regex.IsMatch(option.Name, @"^SCALR_AGENT_DEDICATED_[A-Z0-9_]+\z")) { continue; }
+              allowed.Add(new JObject(new JProperty("name", option.Name), new JProperty("value", (string)option.Value)));
+            }
+            if (allowed.Count == 0) {
+              return "{}";
+            }
+
+            // A start override replaces the image, resources and environment of the job's
+            // container, so it repeats them. The container keeps the job's volume mounts.
+            var container = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String("${base64encode(jsonencode(local.agent_container))}")));
+            var env = (JArray)container["env"];
+            foreach (JObject item in allowed) {
+              foreach (var existing in env.Where(e => (string)e["name"] == (string)item["name"]).ToList()) {
+                existing.Remove();
+              }
+              env.Add(item);
+            }
+            return new JObject(new JProperty("containers", new JArray(container))).ToString(Newtonsoft.Json.Formatting.None);
+          }</set-body>
+          <authentication-managed-identity resource="https://management.azure.com/" />
+        </send-request>
+        <return-response response-variable-name="job-response">
+          <set-header name="Scalr-Launcher-Type" exists-action="override">
+            <value>${local.launcher_type}</value>
+          </set-header>
+          <set-header name="Scalr-Launcher-Version" exists-action="override">
+            <value>${var.launcher_version}</value>
+          </set-header>
+        </return-response>
+      </inbound>
+    </policies>
+  XML
   # Reported to Scalr in the Scalr-Launcher-Type response header: the service that runs the launcher.
   launcher_type = "azure-api-management"
 }

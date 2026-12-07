@@ -47,7 +47,7 @@ API Gateway authenticates each webhook using the API key in the `x-api-key` head
 
 ### Webhook delivery
 
-Scalr delivers each webhook at least once, with the agent task ID in the `Idempotency-Key` header, and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Lambda function passes a hash of that key to ECS `RunTask` as `clientToken`, so retries within 24 hours start one Fargate task. It returns `202` with the `taskArn`, `400` without the header, and `502` when ECS cannot launch the task.
+Scalr delivers each webhook at least once, with the agent task ID in the `Idempotency-Key` header, and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Lambda function passes a hash of that key to ECS `RunTask` as `clientToken`, so a retry starts no second Fargate task. ECS keeps the token for 24 hours or until one hour after the task stops, whichever comes first ([ECS idempotency](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_Idempotency.html)). A retry after that starts another task, which finds the run taken and exits. It returns `202` with the `taskArn`, `400` without the header, and `502` when ECS cannot launch the task.
 
 Each response reports the function version in the `Scalr-Launcher-Version` header and the launcher type, `aws-lambda`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
@@ -105,7 +105,7 @@ export SCALR_HOSTNAME=example.scalr.io SCALR_ACCOUNT_ID=acc-xxxxxxxx SCALR_TOKEN
 tofu init && tofu apply
 ```
 
-The apply creates the AWS resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. The provider's `region` selects the AWS region. Resource names must be unique in the account, so set `ecs_cluster_name`, `ecs_task_name`, `lambda_function_name`, and `vpc_name` for a second deployment. A complete configuration is in [examples/aws](../examples/aws/main.tf).
+The apply creates the AWS resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. The provider's `region` selects the AWS region. For a second deployment in the same AWS account, set unique `ecs_cluster_name`, `ecs_task_name`, `lambda_function_name`, and `vpc_name`. Scalr agent pool names are unique in a Scalr account, so also set a unique `agent_pool_name`. A complete configuration is in [examples/aws](../examples/aws/main.tf).
 
 To upgrade a deployment, see [Upgrade](../README.md#upgrade).
 
@@ -211,7 +211,7 @@ aws logs filter-log-events --log-group-name /aws/lambda/scalr-agent \
 
 ### Webhook returns `202` but no new task starts
 
-ECS already started a task for this `Idempotency-Key` in the last 24 hours. This is expected: Scalr retries reuse the key, and the module starts one task per key. To start a task by hand, send a new key:
+ECS already started a task for this `Idempotency-Key`, and still keeps its token: for 24 hours, or until one hour after the task stopped, whichever comes first. This is expected: Scalr retries reuse the key, and the module starts one task per key. To start a task by hand, send a new key:
 
 ```bash
 curl -s -X POST "$(tofu output -raw webhook_url)" \

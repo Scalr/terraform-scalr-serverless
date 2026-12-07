@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.1"
+  required_version = ">= 1.4"
 
   required_providers {
     azurerm = {
@@ -10,6 +10,11 @@ terraform {
       source = "scalr/scalr"
     }
   }
+}
+
+locals {
+  # Reported to Scalr in the Scalr-Launcher-Version response header. Bump it with each release.
+  launcher_version = "0.1.0"
 }
 
 module "resource_group" {
@@ -50,6 +55,7 @@ module "registry" {
   location            = var.azure_location
   resource_group_name = module.resource_group.name
   source_image        = "docker.io/${var.container_image}"
+  refresh_key         = local.launcher_version
 }
 
 module "agent_pool" {
@@ -93,4 +99,5 @@ module "webhook" {
   job_timeout                  = var.job_timeout
   max_parallel_runs            = var.max_parallel_runs
   agent_environment            = var.agent_environment
+  launcher_version             = local.launcher_version
 }

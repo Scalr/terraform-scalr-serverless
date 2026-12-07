@@ -69,6 +69,7 @@ provider "azurerm" {
 module "scalr_serverless" {
   source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0"
 
+  name_prefix         = "scalr-acme"       # Must be globally unique: it names the API Management, registry, and storage account
   azure_location      = "eastus"           # Azure region
   agent_pool_name     = "azure-serverless" # Name of the pool in Scalr
   container_cpu       = 4                  # CPU cores per run
@@ -86,7 +87,7 @@ export ARM_SUBSCRIPTION_ID=$(az account show --query id --output tsv)
 tofu init && tofu apply
 ```
 
-The apply creates the Azure resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. A complete configuration is in [examples/azure](../examples/azure/main.tf).
+The apply creates the Azure resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. API Management, the registry, and the storage account need names that are unique across Azure, so choose a `name_prefix` of your own. Scalr agent pool names are unique in a Scalr account, so set a unique `agent_pool_name` for a second deployment. A complete configuration is in [examples/azure](../examples/azure/main.tf).
 
 The first apply takes 10 to 15 minutes because APIM provisioning is slow. Later applies take a few minutes.
 
@@ -106,6 +107,18 @@ agent_environment = {
 An entry overrides the module's value for the same name, such as `SCALR_AGENT_LOG_FORMAT`. The module always sets `SCALR_AGENT_TOKEN` and `SCALR_AGENT_SINGLE`, and rejects them in `agent_environment`.
 
 The values are stored in plain text in the Container Apps Job. Do not put secrets in `agent_environment`.
+
+The webhook policy embeds the agent container, including these values, and API Management (Consumption) limits a policy to 16384 bytes. The plan fails when the values make the policy larger.
+
+### Agent image
+
+The module mirrors `container_image` into the Container Registry, and the job runs the mirrored copy. It imports the image again when `container_image` or the module version changes, so an upgrade also picks up a newer `latest`. To pick up a newer image between releases, import it again:
+
+```shell
+tofu apply -replace='module.scalr_serverless.module.registry.terraform_data.import_image'
+```
+
+To control upgrades, set `container_image` to a version tag, `scalr/agent:<version>`.
 
 ## Cache persistence
 
@@ -233,7 +246,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 
 | Name | Version |
 | ---- | ------- |
-| terraform | >= 1.1 |
+| terraform | >= 1.4 |
 | azurerm | ~> 4.0 |
 
 ### Modules
@@ -253,7 +266,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | ---- | ----------- | ------- |
 | azure_location | Azure region | `"eastus"` |
 | resource_group_name | Resource group name | `"scalr-serverless-rg"` |
-| name_prefix | Prefix for all resource names | `"scalr-agent"` |
+| name_prefix | Prefix for all resource names. API Management, the registry, and the storage account need names that are unique across Azure | `"scalr-agent"` |
 | agent_pool_name | Scalr agent pool name | `"azure-serverless"` |
 | container_image | Agent container image | `"scalr/agent:latest"` |
 | container_cpu | CPU cores per job execution | `4` |

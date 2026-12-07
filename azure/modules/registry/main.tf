@@ -23,9 +23,12 @@ resource "azurerm_container_registry" "this" {
 
 # Import the image from Docker Hub into ACR so ACI pulls within Azure's network.
 resource "terraform_data" "import_image" {
+  # A new launcher version imports the image again, so an upgrade also refreshes a moving tag
+  # such as latest.
   triggers_replace = [
     azurerm_container_registry.this.login_server,
     var.source_image,
+    var.refresh_key,
   ]
 
   provisioner "local-exec" {
