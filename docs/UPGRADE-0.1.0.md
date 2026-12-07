@@ -23,7 +23,7 @@ Run the migration with Terraform 1.3 or later, or OpenTofu. Terraform 1.2 reject
 5. Bring the state to your configuration. With local state, copy `terraform.tfstate` from `aws/` or `azure/` of the clone. A named workspace keeps its state in `terraform.tfstate.d/<workspace>/`, so copy that file and select the same workspace in the new configuration. With a remote backend, use the same backend and workspace, or move the state with `tofu state pull` and `tofu state push`. Run `tofu state list` to check that the state holds the deployment you migrate.
 6. Add the moved blocks for your platform to your configuration, as in the examples below.
 7. Run `tofu init && tofu plan`. Each resource shows `has moved to`. Expect these other actions:
-   - Some tags and the ECS task role policy are updated in place.
+   - Updated in place: some tags and, on AWS, the Lambda function, its IAM policy, and the ECS task role policy. On Azure, the API Management policy and the Container Apps job.
    - The API Gateway deployment and the ECS task definition get new revisions.
    - On Azure, `terraform_data.import_image` is replaced, which imports the agent image again.
    - The cache is deleted unless you kept it. A kept cache loses only the old `providers-cache` access point or file share.
