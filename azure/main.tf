@@ -12,11 +12,6 @@ terraform {
   }
 }
 
-provider "azurerm" {
-  features {}
-  resource_provider_registrations = "extended"
-}
-
 module "resource_group" {
   source = "./modules/resource-group"
 

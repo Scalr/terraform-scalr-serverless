@@ -10,6 +10,8 @@ Each webhook from Scalr starts a container that executes one Terraform run and e
 
 - [Architecture](#architecture)
 - [Platforms](#platforms)
+  - [AWS](#aws)
+  - [Azure](#azure)
 - [Prerequisites](#prerequisites)
 - [Quick start](#quick-start)
 - [Upgrade](#upgrade)
@@ -38,21 +40,22 @@ flowchart LR
 ```
 
 1. Scalr queues a Terraform run and sends a webhook to the configured endpoint.
-2. The API gateway authenticates the request with an API key.
+2. The webhook endpoint authenticates the request.
 3. The webhook endpoint starts a container with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`): an ECS Fargate task on AWS, or a Container Apps Job execution on Azure. The run executes in that container, not in the endpoint.
 4. The agent connects to Scalr, executes the run, and exits.
-5. With `scalr_agent_cache_enabled = true`, a persistent cache keeps OpenTofu and Terraform binaries, providers, and modules between runs.
+5. With `scalr_agent_cache_enabled = true`, a persistent cache keeps OpenTofu and Terraform binaries and providers between runs.
 
 ## Platforms
 
-| | AWS | Azure |
-|---|---|---|
-| **Webhook gateway** | [API Gateway](https://aws.amazon.com/api-gateway/) (REST API) and [Lambda](https://aws.amazon.com/lambda/) | [API Management](https://azure.microsoft.com/en-us/products/api-management) (Consumption) |
-| **Compute** | [ECS Fargate](https://aws.amazon.com/fargate/) | [Container Apps Job](https://learn.microsoft.com/en-us/azure/container-apps/jobs) |
-| **Cache storage** | [EFS](https://aws.amazon.com/efs/) | [Azure Files](https://azure.microsoft.com/en-us/products/storage/files) |
-| **Agent start time** | 10 to 20 s | 5 to 15 s |
-| **Webhook idempotency** | Supported through the [`Idempotency-Key`](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) header. Webhook retries cannot start duplicate containers | Not supported. The Container Apps Job start API has no idempotency key, so webhook retries can start extra agents |
-| **Setup and troubleshooting** | [AWS guide](aws/README.md) | [Azure guide](azure/README.md) |
+Choose the platform that runs your agents. Each guide covers its configuration, security, costs, and troubleshooting.
+
+### AWS
+
+API Gateway receives the webhook and invokes a Lambda function, which starts the agent as an ECS Fargate task. With the cache enabled, the agent keeps it on EFS. See the [AWS guide](aws/README.md).
+
+### Azure
+
+API Management receives the webhook and starts the agent as a Container Apps Job execution. With the cache enabled, the agent keeps it on an Azure Files share. See the [Azure guide](azure/README.md).
 
 ## Prerequisites
 
@@ -62,30 +65,41 @@ flowchart LR
 
 ## Quick start
 
-Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases).
+Add the module for your platform to your configuration. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases).
 
 AWS:
 
-```shell
-git clone --branch v0.1.0 https://github.com/Scalr/terraform-scalr-serverless.git
-cd terraform-scalr-serverless/aws
-export SCALR_HOSTNAME=example.scalr.io SCALR_ACCOUNT_ID=acc-xxxxxxxx SCALR_TOKEN=<token>
-tofu init && tofu apply
+```hcl
+provider "aws" {
+  region = "us-east-1"
+}
+
+module "scalr_serverless" {
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0"
+}
 ```
 
 Azure:
 
+```hcl
+provider "azurerm" {
+  features {}
+  resource_provider_registrations = "extended"
+}
+
+module "scalr_serverless" {
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0"
+}
+```
+
+Set the Scalr provider settings and apply. On Azure, also export `ARM_SUBSCRIPTION_ID`:
+
 ```shell
-git clone --branch v0.1.0 https://github.com/Scalr/terraform-scalr-serverless.git
-cd terraform-scalr-serverless/azure
 export SCALR_HOSTNAME=example.scalr.io SCALR_ACCOUNT_ID=acc-xxxxxxxx SCALR_TOKEN=<token>
-export ARM_SUBSCRIPTION_ID=$(az account show --query id --output tsv)
 tofu init && tofu apply
 ```
 
-The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. To override a variable, create `terraform.tfvars` in the platform directory.
-
-The platform guides cover each variable, cost estimates, and troubleshooting.
+The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. The platform guides list the variables, and [examples](examples) has a complete configuration for each platform.
 
 ## Upgrade
 
@@ -93,9 +107,9 @@ To get notified of new releases, watch this repository on GitHub and choose **Cu
 
 To upgrade a deployment:
 
-1. Read the [changelog](CHANGELOG.md) entries between your version and the new one.
-2. In your clone, check out the new tag, for example `git fetch --tags && git checkout v0.2.0`.
-3. In the platform directory, run `tofu init && tofu apply` with the same state and `terraform.tfvars` as before.
+1. Read the [changelog](CHANGELOG.md) entries between your version and the new one, and its upgrade guide in [docs](docs) when there is one, such as [UPGRADE-0.1.0.md](docs/UPGRADE-0.1.0.md).
+2. Set `ref` in the module `source` to the new tag, for example `?ref=v0.2.0`.
+3. Run `tofu init && tofu apply`.
 
 Releases follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor release can include breaking changes.
 
@@ -103,9 +117,9 @@ Releases follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a mino
 
 1. Fork the repository.
 2. Create a feature branch.
-3. Install [uv](https://docs.astral.sh/uv/), [just](https://just.systems/), [OpenTofu](https://opentofu.org/), and [lychee](https://lychee.cli.rs/), then run `just setup`. The command installs the Python tools and a git hook that runs the checks on each commit.
+3. Install [uv](https://docs.astral.sh/uv/), [just](https://just.systems/), [OpenTofu](https://opentofu.org/), [terraform-docs](https://terraform-docs.io/), and [lychee](https://lychee.cli.rs/), then run `just setup`. The command installs the Python tools and a git hook that runs the checks on each commit.
 4. Run `just lint`, `just validate`, and `just test` to check your changes. CI runs the same checks.
-5. For a change that affects deployments, add an entry to the Unreleased section of [CHANGELOG.md](CHANGELOG.md).
+5. For a change that affects deployments, add an entry to the Unreleased section of [CHANGELOG.md](CHANGELOG.md). If users must do more than change `ref` and apply, add an upgrade guide as `docs/UPGRADE-X.Y.Z.md` and link it from the changelog entry.
 6. Open a pull request. Maintainers publish releases as described in [RELEASING.md](RELEASING.md).
 
 ## License

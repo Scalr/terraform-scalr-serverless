@@ -1,78 +1,78 @@
 variable "azure_location" {
-  description = "Azure region for deployment"
+  description = "Azure region"
   type        = string
   default     = "eastus"
 }
 
 variable "resource_group_name" {
-  description = "Azure resource group name"
+  description = "Resource group name"
   type        = string
   default     = "scalr-serverless-rg"
 }
 
 variable "name_prefix" {
-  description = "Prefix for Azure resource names"
+  description = "Prefix for all resource names"
   type        = string
   default     = "scalr-agent"
 }
 
 variable "agent_pool_name" {
-  description = "Scalr serverless agent pool name"
+  description = "Scalr agent pool name"
   type        = string
   default     = "azure-serverless"
 }
 
 variable "container_image" {
-  description = "Container image for on-demand Scalr agent runs"
+  description = "Agent container image"
   type        = string
   default     = "scalr/agent:latest"
 }
 
 variable "container_cpu" {
-  description = "CPU cores for each agent container"
+  description = "CPU cores per job execution"
   type        = number
   default     = 4
 }
 
 variable "container_memory_gb" {
-  description = "Memory in GB for each agent container"
+  description = "Memory (GB) per job execution. Container Apps requires 2 GB per CPU core"
   type        = number
   default     = 8
 }
 
 variable "job_timeout" {
-  description = "Maximum run time per agent job in seconds"
+  description = "Seconds a job execution can run before Container Apps stops it"
   type        = number
   default     = 3600
 }
 
 variable "max_parallel_runs" {
-  description = "Maximum number of parallel agent runs"
+  description = "Maximum number of concurrent job executions"
   type        = number
   default     = 10
 }
 
 variable "agent_environment" {
   type        = map(string)
-  description = "Extra environment variables for the agent container, such as SCALR_AGENT_* options. Values are not secret"
+  description = "Extra environment variables for the agent container. The values are stored in plain text. See [Agent configuration](#agent-configuration)"
   default     = {}
 }
 
 variable "scalr_url" {
-  description = "Scalr URL the agent connects to, for a Scalr host other than <account>.scalr.io. Defaults to https://<account>.scalr.io"
+  description = "Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io`"
   type        = string
   default     = null
 }
 
 variable "scalr_agent_cache_enabled" {
   type        = bool
-  description = "Keep the agent cache (binaries, providers, and modules) on a persistent volume shared by all runs of the pool. Enable it only for workspaces that trust each other"
+  description = "Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence)"
   default     = false
 }
 
 variable "scalr_agent_cache_access_tier" {
   type        = string
-  description = "Access tier of the agent cache share: TransactionOptimized, Hot, or Cool. See https://learn.microsoft.com/azure/storage/files/understanding-billing"
+  description = "[Access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) of the agent cache share: `TransactionOptimized`, `Hot`, or `Cool`"
   default     = "TransactionOptimized"
 
   validation {

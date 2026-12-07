@@ -21,10 +21,6 @@ terraform {
   }
 }
 
-provider "aws" {
-  region = var.aws_region
-}
-
 data "aws_availability_zones" "available" {
   state = "available"
 }
@@ -91,7 +87,8 @@ module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
 
-  webhook_url = module.api_gateway.url
+  agent_pool_name = var.agent_pool_name
+  webhook_url     = module.api_gateway.url
   webhook_headers = [
     {
       name      = "x-api-key"

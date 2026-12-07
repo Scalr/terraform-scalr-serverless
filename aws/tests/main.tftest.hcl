@@ -17,7 +17,7 @@ mock_provider "aws" {
 
 mock_provider "http" {}
 
-# The archive reads the handler from path.root, which is the module under test here.
+# The archive provider is mocked, so the handler file is not read.
 mock_provider "archive" {}
 
 variables {

@@ -8,6 +8,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Breaking
 
+- **AWS and Azure:** `aws` and `azure` are modules that you call from your own configuration, with `source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>"` or `//azure`. They no longer configure their providers, and the AWS `aws_region` variable is removed: set the region in the `aws` provider. To move a deployment applied from a clone without redeploying it, follow the [upgrade guide](docs/UPGRADE-0.1.0.md).
 - **AWS:** the `lambda_runtime` variable accepts only `python3.11` or later. If you set an older runtime, change it before you apply.
 - **AWS:** the configuration requires AWS provider 5.76 or later, below 6.0. Run `tofu init -upgrade` if your lock file pins an older provider.
 - **AWS and Azure:** the configurations require Terraform 1.1 or later on Azure and 1.2 or later on AWS, or OpenTofu. They use `moved` blocks to rename the cache resources without recreating them, and the AWS configuration checks the cache settings with a precondition.
@@ -19,12 +20,14 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Added
 
+- **AWS:** the `agent_pool_name` variable sets the name of the Scalr agent pool. It defaults to `webhook-agent-pool`, the name the pool had before.
+- **AWS and Azure:** `examples/aws` and `examples/azure` hold a complete configuration for each platform.
 - **AWS:** the Lambda function passes the SHA-256 hash of the webhook `Idempotency-Key` header to ECS `RunTask` as `clientToken`. Webhook retries for the same agent task no longer start extra Fargate tasks.
 - **AWS and Azure:** the `agent_environment` variable sets extra environment variables, such as `SCALR_AGENT_*` options, on the agent container.
 - **AWS and Azure:** the webhook endpoint sets the `SCALR_AGENT_DEDICATED_*` options from the `agent_environment` field of the webhook payload on the agent container. With `SCALR_AGENT_DEDICATED_TASK_ID`, the agent runs only the task it was started for and exits when that task is already taken, canceled, or finished. Agent versions without the option ignore it.
 - **AWS and Azure:** the webhook response reports the launcher version in the `Scalr-Launcher-Version` header, starting with `0.1.0`, and the launcher type, the service that runs the launcher, in the `Scalr-Launcher-Type` header: `aws-lambda` on AWS and `azure-api-management` on Azure. Scalr shows both on the agent pool.
 - **AWS:** the Lambda function sets `startedBy` on each Fargate task to the run ID and tags the task with the run, agent task, workspace, and environment IDs and the action. `aws ecs list-tasks --started-by <run-id>` finds the task of a run. The Lambda role gets `ecs:TagResource`, limited to tagging during `RunTask`.
-- **AWS and Azure:** the `scalr_agent_cache_enabled` variable turns on the persistent agent cache. The agent keeps OpenTofu and Terraform binaries, providers, and modules there (`SCALR_AGENT_CACHE_DIR=/scalr-agent-cache`), so later runs skip the downloads. It defaults to `false`.
+- **AWS and Azure:** the `scalr_agent_cache_enabled` variable turns on the persistent agent cache. The agent keeps OpenTofu and Terraform binaries and providers there (`SCALR_AGENT_CACHE_DIR=/scalr-agent-cache`), so later runs skip the downloads. It defaults to `false`.
 - **AWS:** the `scalr_agent_cache_throughput_mode` and `scalr_agent_cache_provisioned_throughput` variables set the EFS throughput of the agent cache.
 - **Azure:** the `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables set the access tier and the size limit of the agent cache share. They default to `TransactionOptimized` and 50 GiB, as before.
 - **AWS and Azure:** the `scalr_url` variable sets the Scalr URL the agent connects to. It defaults to `https://<account>.scalr.io`. Set it when Scalr runs at another host.

@@ -30,7 +30,7 @@ variable "function_name" {
 
 variable "source_file" {
   type        = string
-  description = "Source file to of the function"
+  description = "Path to the handler source file of the function"
 }
 
 variable "handler" {

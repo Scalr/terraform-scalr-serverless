@@ -64,7 +64,7 @@ resource "aws_iam_role_policy" "lambda_execution_policy" {
 data "archive_file" "lambda_zip" {
   type        = "zip"
   output_path = "${path.module}/lambda_function.zip"
-  source_file = "${path.root}/lambda_function.py"
+  source_file = var.source_file
 }
 
 resource "aws_lambda_function" "scalr_webhook" {

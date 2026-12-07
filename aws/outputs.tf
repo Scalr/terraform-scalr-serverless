@@ -1,26 +1,26 @@
 output "agent_pool_id" {
-  description = "The ID of the created Scalr agent pool"
+  description = "Scalr agent pool ID"
   value       = module.agent_pool.agent_pool_id
 }
 
 output "agent_token" {
-  description = "The token for the Scalr agent"
+  description = "Scalr agent token"
   value       = module.agent_pool.agent_token
   sensitive   = true
 }
 
 output "webhook_url" {
-  description = "The URL of the API Gateway endpoint"
+  description = "API Gateway endpoint URL"
   value       = module.api_gateway.url
 }
 
 output "api_key" {
-  description = "The API key for authentication"
+  description = "API key for webhook authentication"
   value       = module.api_gateway.api_key
   sensitive   = true
 }
 
 output "scalr_allowed_ips" {
-  description = "Official Scalr.io IP addresses allowed to access the webhook"
+  description = "Scalr IP addresses that the API Gateway policy allows"
   value       = module.scalr_ips.allowed_ips
 }
