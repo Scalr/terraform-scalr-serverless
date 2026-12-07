@@ -17,11 +17,10 @@ Each webhook from Scalr starts a container that executes one Terraform run and e
 
 ## Architecture
 
-1. Scalr queues a Terraform run and sends a webhook to the configured endpoint.
-2. The webhook endpoint authenticates the request: API Gateway checks the API key and the Scalr IP address on AWS, and API Management checks the subscription key on Azure.
-3. The webhook endpoint starts a container with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`): an ECS Fargate task on AWS, or a Container Apps Job execution on Azure. The run executes in that container, not in the endpoint.
+1. After the Scalr platform queues a Scalr run, it sends a webhook to the configured serverless API gateway endpoint.
+2. The webhook endpoint authorizes the request. It runs on the cloud's serverless API platform, such as API Gateway and Lambda on AWS or API Management on Azure.
+3. The serverless API platform starts a Scalr agent container on the cloud's container platform, such as an ECS Fargate task on AWS or a Container Apps Job on Azure. A run can take longer than the serverless platform's time limit, so the agent runs in a container.
 4. The agent connects to Scalr, executes the run, and exits.
-5. With `scalr_agent_cache_enabled = true`, a persistent cache keeps OpenTofu and Terraform binaries and providers between runs.
 
 ```mermaid
 ---
@@ -33,10 +32,9 @@ config:
 ---
 flowchart LR
     accTitle: Serverless agent pool request flow
-    accDescr: Scalr sends a webhook to the webhook endpoint, API Gateway and Lambda on AWS or API Management on Azure. The endpoint authenticates the request and starts a single-run agent container, an ECS Fargate task on AWS or a Container Apps Job execution on Azure. With the cache enabled, the agent mounts a persistent cache, EFS on AWS or Azure Files on Azure. The agent connects back to Scalr to execute the run.
-    scalr[Scalr] -- "webhook" --> gateway["Webhook endpoint<br/>authenticates request<br/><i>AWS: API Gateway and Lambda</i><br/><i>Azure: API Management</i>"]
-    gateway -- "starts" --> agent["Agent container<br/>executes one run<br/><i>AWS: ECS Fargate task</i><br/><i>Azure: Container Apps Job</i>"]
-    agent -- "mounts, if enabled" --> cache[("Optional persistent cache<br/>stores downloads<br/><i>AWS: EFS</i><br/><i>Azure: Azure Files</i>")]
+    accDescr: Scalr sends a webhook to the webhook endpoint, API Gateway and Lambda on AWS or API Management on Azure. The endpoint authorizes the request and starts a single-run agent container, an ECS Fargate task on AWS or a Container Apps Job execution on Azure. The agent connects back to Scalr to execute the run.
+    scalr[Scalr] -- "webhook" --> gateway["Webhook endpoint<br/>serverless API platform<br/>authorizes request<br/><i>AWS: API Gateway and Lambda</i><br/><i>Azure: API Management</i>"]
+    gateway -- "starts" --> agent["Agent container<br/>container platform<br/>executes one run<br/><i>AWS: ECS Fargate task</i><br/><i>Azure: Container Apps Job</i>"]
     agent -. "connects back" .-> scalr
 ```
 
