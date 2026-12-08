@@ -21,7 +21,6 @@ variables {
   container_cpu       = 4
   container_memory_gb = 8
   job_timeout         = 3600
-  max_parallel_runs   = 10
   agent_environment   = {}
   launcher_version    = "0.1.0"
 }

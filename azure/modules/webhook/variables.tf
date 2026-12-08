@@ -94,11 +94,6 @@ variable "job_timeout" {
   type        = number
 }
 
-variable "max_parallel_runs" {
-  description = "Maximum number of parallel agent runs"
-  type        = number
-}
-
 variable "agent_environment" {
   type        = map(string)
   description = "Extra environment variables for the agent container, such as SCALR_AGENT_* options. Values are not secret"

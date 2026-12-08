@@ -74,9 +74,10 @@ resource "azurerm_container_app_environment" "this" {
   infrastructure_subnet_id = var.subnet_id != "" ? var.subnet_id : null
 
   lifecycle {
-    # Azure names the infrastructure resource group of an environment with a subnet. Without this,
-    # every apply replaces the environment to clear the name.
-    ignore_changes = [infrastructure_resource_group_name]
+    # Azure names the infrastructure resource group of an environment with a subnet and adds a
+    # Consumption workload profile. Without this, every plan tries to clear them, and clearing the
+    # resource group name replaces the environment.
+    ignore_changes = [infrastructure_resource_group_name, workload_profile]
   }
 }
 
@@ -137,7 +138,7 @@ locals {
     <policies>
       <inbound>
         <base />
-        <send-request mode="new" response-variable-name="job-response" timeout="30" ignore-error="false">
+        <send-request mode="new" response-variable-name="job-response" timeout="10" ignore-error="false">
           <set-url>https://management.azure.com${azurerm_container_app_job.scalr_agent.id}/start?api-version=2024-03-01</set-url>
           <set-method>POST</set-method>
           <set-header name="Content-Type" exists-action="override">
@@ -232,6 +233,8 @@ resource "azurerm_container_app_job" "scalr_agent" {
 
   lifecycle {
     replace_triggered_by = [terraform_data.scalr_agent_cache_mounts]
+    # Azure sets the Consumption workload profile of the environment.
+    ignore_changes = [workload_profile_name]
   }
 
   dynamic "registry" {

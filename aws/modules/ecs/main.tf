@@ -5,11 +5,14 @@ resource "aws_security_group" "ecs_tasks" {
   description = "Security group for ${var.cluster_name}"
   vpc_id      = var.vpc_id
 
-  ingress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = var.allow_all_ingress ? ["0.0.0.0/0"] : []
+  dynamic "ingress" {
+    for_each = var.allow_all_ingress ? [1] : []
+    content {
+      from_port   = 0
+      to_port     = 0
+      protocol    = "-1"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
   }
 
   egress {

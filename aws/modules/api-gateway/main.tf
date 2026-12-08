@@ -183,13 +183,18 @@ resource "aws_api_gateway_deployment" "deployment" {
 
   lifecycle {
     create_before_destroy = true
+
+    precondition {
+      condition     = var.allow_all_ingress || length(var.additional_allowed_ips) > 0
+      error_message = "The Scalr IP allowlist is empty, so the webhook would accept any IP address. Retry later, or set allow_all_ingress = true for testing."
+    }
   }
 }
 
 resource "aws_api_gateway_stage" "prod" {
   deployment_id = aws_api_gateway_deployment.deployment.id
   rest_api_id   = aws_api_gateway_rest_api.scalr_webhook.id
-  stage_name    = "prod"
+  stage_name    = var.environment
 }
 
 resource "aws_lambda_permission" "api_gateway" {
@@ -197,5 +202,5 @@ resource "aws_lambda_permission" "api_gateway" {
   action        = "lambda:InvokeFunction"
   function_name = var.lambda_function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.scalr_webhook.execution_arn}/${var.environment}/POST/trigger"
+  source_arn    = "${aws_api_gateway_rest_api.scalr_webhook.execution_arn}/${aws_api_gateway_stage.prod.stage_name}/POST/trigger"
 }

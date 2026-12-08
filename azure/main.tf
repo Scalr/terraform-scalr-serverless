@@ -97,7 +97,6 @@ module "webhook" {
   storage_account_key          = one(module.storage[*].storage_account_key)
   scalr_agent_cache_share_name = one(module.storage[*].scalr_agent_cache_share_name)
   job_timeout                  = var.job_timeout
-  max_parallel_runs            = var.max_parallel_runs
   agent_environment            = var.agent_environment
   launcher_version             = local.launcher_version
 }

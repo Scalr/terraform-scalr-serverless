@@ -280,7 +280,6 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | container_cpu | CPU cores per job execution | `4` |
 | container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
 | job_timeout | Seconds a job execution can run before Container Apps stops it | `3600` |
-| max_parallel_runs | Maximum number of concurrent job executions | `10` |
 | agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
 | scalr_url | Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io` | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |

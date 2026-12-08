@@ -16,7 +16,7 @@ This guide lists the breaking changes of the release and the steps to move a clo
 
 | Change | What to do |
 |---|---|
-| `aws` and `azure` are modules that you call from your own configuration. The AWS `aws_region` variable is removed | Follow the [steps](#steps) |
+| `aws` and `azure` are modules that you call from your own configuration. The AWS `aws_region` and the Azure `max_parallel_runs` variables are removed | Follow the [steps](#steps), and leave `max_parallel_runs` out of the module arguments |
 | The agent cache is off by default | Keep it for the migration, then turn it off in a later apply if you want: see [steps](#steps) |
 | AWS: the cache uses the `elastic` EFS throughput mode | To keep provisioned throughput, set `scalr_agent_cache_throughput_mode = "provisioned"` and `scalr_agent_cache_provisioned_throughput = 100` |
 | Agent containers default to 4 vCPU and 8 GB, up from 2 vCPU and 4 GB | To keep the old size, set `ecs_limit_cpu` and `ecs_limit_memory` on AWS, or `container_cpu` and `container_memory_gb` on Azure |

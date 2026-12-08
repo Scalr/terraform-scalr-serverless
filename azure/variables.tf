@@ -46,12 +46,6 @@ variable "job_timeout" {
   default     = 3600
 }
 
-variable "max_parallel_runs" {
-  description = "Maximum number of concurrent job executions"
-  type        = number
-  default     = 10
-}
-
 variable "agent_environment" {
   type        = map(string)
   description = "Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration)"

@@ -176,3 +176,39 @@ run "cache_provisioned_mode_requires_throughput" {
 
   expect_failures = [aws_efs_file_system.cache]
 }
+
+run "webhook_rejects_empty_scalr_allowlist" {
+  command = plan
+
+  module {
+    source = "./modules/api-gateway"
+  }
+
+  variables {
+    additional_allowed_ips = []
+  }
+
+  expect_failures = [aws_api_gateway_deployment.deployment]
+}
+
+run "webhook_permission_follows_the_stage" {
+  command = plan
+
+  module {
+    source = "./modules/api-gateway"
+  }
+
+  variables {
+    environment = "staging"
+  }
+
+  assert {
+    condition     = aws_api_gateway_stage.prod.stage_name == "staging"
+    error_message = "The stage must use the environment name."
+  }
+
+  assert {
+    condition     = endswith(aws_lambda_permission.api_gateway.source_arn, "/staging/POST/trigger")
+    error_message = "The Lambda permission must allow the deployed stage."
+  }
+}

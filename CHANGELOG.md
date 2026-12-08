@@ -8,6 +8,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Breaking
 
+- **Azure:** the `max_parallel_runs` variable is removed. It had no effect: each webhook starts its own execution. Remove it from your configuration.
 - **AWS and Azure:** `aws` and `azure` are modules that you call from your own configuration, with `source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>"` or `//azure`. They no longer configure their providers, and the AWS `aws_region` variable is removed: set the region in the `aws` provider. To move a deployment applied from a clone without redeploying it, follow the [upgrade guide](docs/UPGRADE-0.1.0.md).
 - **AWS:** the `lambda_runtime` variable accepts only `python3.11` or later. If you set an older runtime, change it before you apply.
 - **AWS:** the configuration requires AWS provider 5.76 or later, below 6.0. Run `tofu init -upgrade` if your lock file pins an older provider.
@@ -46,6 +47,11 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Fixed
 
+- **AWS:** an `api_gateway_environment` other than `prod` names the stage, and the Lambda permission allows that stage. Before this fix, the stage was always `prod`, and another value left API Gateway without permission to invoke the function.
+- **AWS:** the plan fails when the downloaded Scalr IP allowlist is empty and `allow_all_ingress` is `false`. Before this fix, the API accepted requests from any IP address.
+- **AWS:** with `allow_all_ingress = false`, the ECS tasks security group has no ingress rule, so the plan no longer adds one on every run.
+- **Azure:** plans no longer try to remove the `Consumption` workload profile that Azure adds to the Container Apps environment and job.
+- **Azure:** the webhook stops waiting for the Container Apps Job start after 10 seconds, within Scalr's 15-second timeout. Before this fix, a slow start made Scalr retry and start a second execution.
 - **AWS:** `tofu apply` deploys changes to the Lambda function code. Before this fix, the function kept the code from its first deployment.
 - **AWS:** a webhook returns `502` when ECS cannot launch the task. Before this fix, it returned `200` and Scalr did not retry.
 - **AWS:** the ECS request uses one attempt with a 5-second read timeout, so the webhook responds within Scalr's 15-second timeout.
