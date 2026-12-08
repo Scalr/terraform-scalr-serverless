@@ -10,5 +10,9 @@ exclude_path = ["\\.venv", "\\.terraform"]
 accept = ["200..=299", "429"]
 max_retries = 3
 
-# The changelog links the tag of the next release, and the compare link to it, before the tag exists.
-exclude = ['^https://github\.com/Scalr/terraform-scalr-serverless/(tree|compare)/v\d']
+# Links to pages that are not published yet: the tag and compare link of the next release, and
+# docs that ship with a pending docs change. Remove an entry once its target is published.
+exclude = [
+  '^https://github\.com/Scalr/terraform-scalr-serverless/(tree|compare)/v\d',
+  '^https://docs\.scalr\.io/docs/serverless-webhooks#launcher-requirements$',
+]
