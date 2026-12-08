@@ -115,7 +115,7 @@ See the [Azure guide](azure/README.md) for full documentation.
 
 ## Upgrade
 
-To get notified of new releases, watch this repository on GitHub and choose **Custom** > **Releases**. Scalr also shows a notice on the agent pool page when the launcher is out of date.
+To get notified of new releases, watch this repository on GitHub and choose **Custom** > **Releases**. Scalr also shows a notice on the agent pool page when the serverless module version, reported by the [launcher](https://docs.scalr.io/docs/serverless-webhooks#launcher-requirements) in the `Scalr-Launcher-Version` response header, is out of date.
 
 To upgrade a deployment:
 
