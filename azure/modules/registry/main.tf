@@ -74,6 +74,12 @@ resource "terraform_data" "import_image" {
           rm -f "$AZURE_CONFIG_DIR/credential"
         fi
       fi
+      if ! az account show --output none >/dev/null 2>&1; then
+        echo "The Azure CLI is not signed in, so the agent image cannot be imported." >&2
+        echo "On your machine, run 'az login'. In a Scalr workspace, enable 'Export provider configuration as shell variables into the run pipeline' on the Azure provider configuration." >&2
+        echo "See https://github.com/Scalr/terraform-scalr-serverless/blob/main/azure/README.md#apply-fails-while-importing-the-agent-image" >&2
+        exit 1
+      fi
       for attempt in 1 2 3; do
         az acr import --subscription "$SUBSCRIPTION_ID" --name "$REGISTRY_NAME" \
           --source "$SOURCE_IMAGE" --image "$IMAGE_REF" --force && exit 0

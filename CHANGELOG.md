@@ -34,7 +34,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS:** `agent_pool_name` sets the name of the Scalr agent pool. The default, `webhook-agent-pool`, is the name the pool had before.
 - **Azure:** the plan fails when `agent_environment` makes the webhook policy larger than API Management allows (16384 bytes).
 - **AWS and Azure:** `examples/aws` and `examples/azure` contain a complete configuration for each platform.
-- **Azure:** the image import signs the Azure CLI in with the service principal from the `ARM_*` variables, with a client secret or OIDC. A Scalr workspace with an Azure provider configuration can apply the module in a remote run.
+- **Azure:** the image import signs the Azure CLI in with the service principal from the `ARM_*` variables, with a client secret or OIDC. A Scalr workspace can apply the module in a remote run with an Azure provider configuration that exports shell variables. Without a sign-in, the import fails with a message that says how to sign in.
 
 ### Changed
 
