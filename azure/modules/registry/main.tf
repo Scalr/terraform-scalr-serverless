@@ -37,31 +37,46 @@ resource "terraform_data" "import_image" {
     # The Azure CLI ignores the ARM_* variables of the azurerm provider. With a service principal
     # in them, such as in a Scalr remote run, the script signs the CLI in with it, in a temporary
     # configuration directory. Otherwise it uses the existing `az login`.
+    # The credential goes to az as a file (@path), so it does not show in the process list. The
+    # temporary directory also holds the session that az stores, and the script removes it on exit.
     # The import pulls anonymously from shared Azure addresses, so Docker Hub may throttle it.
     interpreter = ["/bin/sh", "-c"]
-    command     = <<-EOT
+    environment = {
+      SUBSCRIPTION_ID = local.subscription_id
+      REGISTRY_NAME   = azurerm_container_registry.this.name
+      SOURCE_IMAGE    = var.source_image
+      IMAGE_REF       = local.image_ref
+    }
+    command = <<-EOT
       set -u
       if [ -n "$${ARM_CLIENT_ID:-}" ] && [ -n "$${ARM_TENANT_ID:-}" ]; then
-        oidc_token="$${ARM_OIDC_TOKEN:-}"
-        if [ -z "$oidc_token" ] && [ -n "$${ARM_OIDC_TOKEN_FILE_PATH:-}" ]; then
-          oidc_token=$(cat "$ARM_OIDC_TOKEN_FILE_PATH") || exit 1
+        credential_flag=""
+        if [ -n "$${ARM_CLIENT_SECRET:-}" ]; then
+          credential_flag="--password"
+          credential="$ARM_CLIENT_SECRET"
+        elif [ -n "$${ARM_OIDC_TOKEN:-}" ]; then
+          credential_flag="--federated-token"
+          credential="$ARM_OIDC_TOKEN"
+        elif [ -n "$${ARM_OIDC_TOKEN_FILE_PATH:-}" ]; then
+          credential_flag="--federated-token"
+          credential=$(cat "$ARM_OIDC_TOKEN_FILE_PATH") || exit 1
         fi
-        if [ -n "$${ARM_CLIENT_SECRET:-}" ] || [ -n "$oidc_token" ]; then
+        if [ -n "$credential_flag" ]; then
+          umask 077
           AZURE_CONFIG_DIR=$(mktemp -d) || exit 1
           export AZURE_CONFIG_DIR
           trap 'rm -rf "$AZURE_CONFIG_DIR"' EXIT
-          if [ -n "$${ARM_CLIENT_SECRET:-}" ]; then
-            az login --service-principal --username "$ARM_CLIENT_ID" --password "$ARM_CLIENT_SECRET" \
-              --tenant "$ARM_TENANT_ID" --allow-no-subscriptions --output none || exit 1
-          else
-            az login --service-principal --username "$ARM_CLIENT_ID" --federated-token "$oidc_token" \
-              --tenant "$ARM_TENANT_ID" --allow-no-subscriptions --output none || exit 1
-          fi
+          trap 'exit 1' HUP INT TERM
+          printf '%s' "$credential" > "$AZURE_CONFIG_DIR/credential" || exit 1
+          unset credential
+          az login --service-principal --username "$ARM_CLIENT_ID" "$credential_flag" "@$AZURE_CONFIG_DIR/credential" \
+            --tenant "$ARM_TENANT_ID" --allow-no-subscriptions --output none || exit 1
+          rm -f "$AZURE_CONFIG_DIR/credential"
         fi
       fi
       for attempt in 1 2 3; do
-        az acr import --subscription ${local.subscription_id} --name ${azurerm_container_registry.this.name} \
-          --source ${var.source_image} --image ${local.image_ref} --force && exit 0
+        az acr import --subscription "$SUBSCRIPTION_ID" --name "$REGISTRY_NAME" \
+          --source "$SOURCE_IMAGE" --image "$IMAGE_REF" --force && exit 0
         echo "Image import attempt $attempt failed" >&2
         [ "$attempt" -lt 3 ] && sleep 30
       done
