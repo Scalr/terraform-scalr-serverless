@@ -8,7 +8,7 @@ Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serve
 
 - [Architecture](#architecture)
 - [Prerequisites](#prerequisites)
-- [Quick start](#quick-start)
+- [Installation](#installation)
 - [Agent configuration](#agent-configuration)
 - [Cache persistence](#cache-persistence)
 - [Security](#security)
@@ -55,7 +55,7 @@ Each response reports the launcher version in the `Scalr-Launcher-Version` heade
 
 For the Terraform and provider versions, see [Requirements](#requirements).
 
-## Quick start
+## Installation
 
 Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
@@ -215,7 +215,7 @@ With `Please run 'az login' to setup account`, the Azure CLI has no sign-in. On 
 
 ### Apply fails with `MissingSubscriptionRegistration`
 
-The `Microsoft.App` resource provider is not registered in the subscription. The azurerm provider registers it with `resource_provider_registrations = "extended"`, as in the quick start, but a restricted service principal cannot. Register it yourself:
+The `Microsoft.App` resource provider is not registered in the subscription. The azurerm provider registers it with `resource_provider_registrations = "extended"`, as in the installation example, but a restricted service principal cannot. Register it yourself:
 
 ```shell
 az provider register --namespace Microsoft.App

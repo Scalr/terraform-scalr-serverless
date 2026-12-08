@@ -8,7 +8,7 @@ Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serve
 
 - [Architecture](#architecture)
 - [Prerequisites](#prerequisites)
-- [Quick start](#quick-start)
+- [Installation](#installation)
 - [Agent configuration](#agent-configuration)
 - [Cache persistence](#cache-persistence)
 - [Security](#security)
@@ -76,7 +76,7 @@ To split Fargate costs by workspace in Cost Explorer, activate the tags as cost 
 
 For the Terraform and provider versions, see [Requirements](#requirements).
 
-## Quick start
+## Installation
 
 Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
