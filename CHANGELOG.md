@@ -8,7 +8,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Breaking
 
-- **AWS and Azure:** `aws` and `azure` are now modules. Call them from your own configuration, for example with `source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>"`. To move a deployment that you applied from a clone, follow the [upgrade guide](docs/UPGRADE-0.1.0.md). Nothing is redeployed.
+- **AWS and Azure:** `aws` and `azure` are now modules. Call them from your own configuration, for example with `source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>"`. To move a deployment that you applied from a clone, follow the [upgrade guide](docs/UPGRADE-0.1.0.md). The agent pool, its token, and the webhook URL are kept.
 - **AWS and Azure:** the modules no longer configure their providers. Set the region and other provider settings in your configuration. The AWS `aws_region` variable is removed.
 - **AWS and Azure:** Terraform or OpenTofu 1.10 or later is required. Older Terraform versions fail on the agent pool's sensitive webhook header.
 - **AWS and Azure:** the agent cache is off by default. All runs of the pool share the cache, so one workspace can change the binaries that other workspaces run, and the cache adds cost. To keep it, set `scalr_agent_cache_enabled = true`. Otherwise the apply deletes the EFS file system on AWS or the storage account on Azure. When you upgrade from a clone, keep the cache during the migration and turn it off in a later apply, as the [upgrade guide](docs/UPGRADE-0.1.0.md) describes.
@@ -24,7 +24,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS and Azure:** the agent can run only the task it was started for. The webhook passes the `SCALR_AGENT_DEDICATED_*` options from Scalr to the agent container. With `SCALR_AGENT_DEDICATED_TASK_ID`, the agent exits when its task is already taken, canceled, or finished. Older agents ignore the option.
 - **AWS and Azure:** the webhook reports the launcher type and version in the `Scalr-Launcher-Type` and `Scalr-Launcher-Version` headers. The type is `aws-lambda` or `azure-api-management`, and the version starts at `0.1.0`. Scalr shows both on the agent pool.
 - **AWS:** retries of the same webhook no longer start extra Fargate tasks. The Lambda function passes a hash of the `Idempotency-Key` header to ECS as `clientToken`.
-- **AWS:** each Fargate task is tagged with its run, agent task, workspace, and environment IDs and the action, and `startedBy` is the run ID. To find the task of a run, use `aws ecs list-tasks --started-by <run-id>`.
+- **AWS:** each Fargate task is tagged with its run, agent task, workspace, and environment IDs and the action, and `startedBy` is the run ID. To find the task of a run, use `aws ecs list-tasks --started-by <run-id>`. The Lambda role gets `ecs:TagResource`, limited to tagging during `RunTask`.
 - **AWS and Azure:** `scalr_agent_cache_enabled` turns on the persistent agent cache. Later runs reuse the OpenTofu and Terraform binaries and the providers instead of downloading them again.
 - **AWS:** `scalr_agent_cache_throughput_mode` and `scalr_agent_cache_provisioned_throughput` set the EFS throughput of the cache.
 - **Azure:** `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` set the access tier and size limit of the cache share. The defaults, `TransactionOptimized` and 50 GiB, are unchanged.
@@ -60,4 +60,4 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **Azure:** an upgrade of the module also updates the agent image when it uses a moving tag such as `latest`. Before, the registry kept the image of the first apply. A throttled image import is retried.
 - **Azure:** an apply no longer replaces the Container Apps environment.
 - **Azure:** plans no longer show a change to the workload profile of the Container Apps environment and job every time.
-- **Azure:** the webhook gets an answer within Scalr's 15-second timeout: it stops waiting for the job start after 10 seconds. A start that Azure confirms late can still cause a retry and a second execution, which finds no task and exits.
+- **Azure:** the webhook gets an answer within Scalr's 15-second timeout: it stops waiting for the job start after 10 seconds. A start that Azure confirms late can still cause a retry and a second execution. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that execution finds its task taken and exits.

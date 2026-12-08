@@ -43,7 +43,7 @@ API Management (APIM) authenticates each webhook using the subscription key in t
 
 ### Webhook delivery
 
-Scalr delivers each webhook at least once and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Container Apps Job start API has no idempotency key, so this module does not deduplicate deliveries. A retry can start an extra agent that finds no task and exits.
+Scalr delivers each webhook at least once and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Container Apps Job start API has no idempotency key, so this module does not deduplicate deliveries. A retry can start an extra agent. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that agent finds its task taken and exits.
 
 Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
@@ -225,7 +225,7 @@ Check `SCALR_URL` and `SCALR_AGENT_TOKEN` in the job's environment. An apply set
 
 ### Extra execution exits without a run
 
-Scalr retried a delivery after an execution had already started. The Container Apps Job start API has no idempotency key, so the module cannot deduplicate retries. This is expected, and the extra agent finds no task and exits. See [Webhook delivery](#webhook-delivery).
+Scalr retried a delivery after an execution had already started. The Container Apps Job start API has no idempotency key, so the module cannot deduplicate retries. This is expected. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, the extra agent finds its task taken and exits. Without it, the extra agent can take another queued task of the pool. See [Webhook delivery](#webhook-delivery).
 
 ### Execution keeps running after its run ended
 
