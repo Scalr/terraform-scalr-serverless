@@ -1,13 +1,15 @@
 # Upgrade to 0.1.0
 
-Before 0.1.0, you deployed the pool by applying `aws/` or `azure/` in a clone of this repository. From 0.1.0, `aws/` and `azure/` are modules that you call from your own configuration. The cloud resources and the Scalr agent pool stay in place: you move their state, and nothing is redeployed. The webhook URL and the API key do not change.
+Before 0.1.0, you deployed the pool by applying `aws/` or `azure/` in a clone of this repository. From 0.1.0, `aws/` and `azure/` are modules that you call from your own configuration.
 
-This guide lists the breaking changes of the release and the steps to move a clone deployment to the module. For all changes, see the [changelog](../CHANGELOG.md).
+This guide lists the breaking changes of the release and the ways to move a clone deployment to the module. For all changes, see the [changelog](../CHANGELOG.md).
 
 ## Contents
 
 - [Breaking changes](#breaking-changes)
-- [Steps](#steps)
+- [Upgrade](#upgrade)
+  - [Side by side](#side-by-side)
+  - [State migration](#state-migration)
 - [Rollback](#rollback)
 - [AWS example](#aws-example)
 - [Azure example](#azure-example)
@@ -16,17 +18,30 @@ This guide lists the breaking changes of the release and the steps to move a clo
 
 | Change | What to do |
 |---|---|
-| `aws` and `azure` are modules that you call from your own configuration. The AWS `aws_region` and the Azure `max_parallel_runs` variables are removed | Follow the [steps](#steps), and leave `max_parallel_runs` out of the module arguments |
-| The agent cache is off by default | Keep it for the migration, then turn it off in a later apply if you want: see [steps](#steps) |
+| `aws` and `azure` are modules that you call from your own configuration. The AWS `aws_region` and the Azure `max_parallel_runs` variables are removed | See [Upgrade](#upgrade), and leave `max_parallel_runs` out of the module arguments |
+| The agent cache is off by default | For a state migration, keep it during the migration and turn it off in a later apply if you want: see [state migration](#state-migration) |
 | AWS: the cache uses the `elastic` EFS throughput mode | To keep provisioned throughput, set `scalr_agent_cache_throughput_mode = "provisioned"` and `scalr_agent_cache_provisioned_throughput = 100` |
 | Agent containers default to 4 vCPU and 8 GB, up from 2 vCPU and 4 GB | To keep the old size, set `ecs_limit_cpu` and `ecs_limit_memory` on AWS, or `container_cpu` and `container_memory_gb` on Azure |
+| `agent_image_registry` and `agent_image_tag` replace `ecs_image` on AWS and `container_image` on Azure | If you set the image, such as `scalr/agent:<version>`, set `agent_image_tag = "<version>"` instead, and `agent_image_registry` for another repository |
 | Terraform or OpenTofu 1.10 or later | Upgrade Terraform or OpenTofu |
 | AWS: provider 5.76 or later, below 6.0 | Run `tofu init -upgrade` |
 | AWS: `lambda_runtime` accepts only `python3.11` or later | Change an older runtime |
 | The Lambda function and the agent containers write JSON logs | Update log queries and filters that match the old text |
 | AWS: a webhook without an `Idempotency-Key` header returns `400` and starts no task | Send the header if you call the webhook yourself |
 
-## Steps
+## Upgrade
+
+### Side by side
+
+We recommend this way. It needs no state changes:
+
+1. Deploy a new pool with the module, as the [quick start](../README.md#quick-start) shows. Use a new `agent_pool_name`, and new resource names: `name_prefix` on Azure, or `vpc_name`, `api_gateway_name`, `ecs_cluster_name`, `ecs_task_name`, and `lambda_function_name` on AWS.
+2. Make the new pool the default pool, and move the workspaces that set the old pool explicitly.
+3. When the old pool has no active runs, run `tofu destroy` in the clone.
+
+### State migration
+
+Move the state of the clone deployment to the module only when many workspaces set the pool explicitly. The cloud resources and the agent pool stay in place, and the webhook URL and the API key do not change.
 
 Run the migration with Terraform or OpenTofu 1.10 or later.
 

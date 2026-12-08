@@ -22,10 +22,26 @@ variable "agent_pool_name" {
   default     = "azure-serverless"
 }
 
-variable "container_image" {
-  description = "Agent container image"
+variable "agent_image_registry" {
   type        = string
-  default     = "scalr/agent:latest"
+  description = "Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. The registry must allow anonymous pulls"
+  default     = "scalr/agent"
+
+  validation {
+    condition     = !can(regex("(:[^/]*|@.*)$", var.agent_image_registry))
+    error_message = "Set agent_image_registry without a tag or digest, and the tag with agent_image_tag."
+  }
+}
+
+variable "agent_image_tag" {
+  type        = string
+  description = "Agent image tag, such as `x.y.z`. With `latest`, the first apply of each day imports the image again. See the versioning policy in the README"
+  default     = "latest"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.agent_image_tag))
+    error_message = "agent_image_tag must be an image tag, such as x.y.z or latest."
+  }
 }
 
 variable "container_cpu" {

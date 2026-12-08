@@ -14,6 +14,7 @@ The pool uses the serverless workflow: each webhook from Scalr starts a containe
   - [AWS](#aws)
   - [Azure](#azure)
 - [Upgrade](#upgrade)
+- [Versioning policy](#versioning-policy)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -57,6 +58,19 @@ API Gateway and Lambda receive the webhook and start each agent as an ECS Fargat
 Quick start example:
 
 ```hcl
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.76"
+    }
+    scalr = {
+      source  = "scalr/scalr"
+      version = "~> 3.8"
+    }
+  }
+}
+
 provider "aws" {
   region = "us-east-1" # AWS region
 }
@@ -68,6 +82,10 @@ module "scalr_serverless_agent_pool" {
   ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
   ecs_limit_memory = 8192             # Memory per run, MB
 
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
   agent_environment = { # Extra agent options
     # SCALR_AGENT_DEBUG = "true"
   }
@@ -76,6 +94,15 @@ module "scalr_serverless_agent_pool" {
   # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
   # scalr_agent_cache_enabled = true
 }
+```
+
+Set up credentials and apply:
+
+```shell
+export AWS_PROFILE=<profile>  # A profile from `aws configure` or `aws configure sso`
+aws sso login                 # Only for an SSO profile
+export SCALR_HOSTNAME=<account>.scalr.io SCALR_ACCOUNT_ID=<account-id> SCALR_TOKEN=<token>
+tofu init && tofu apply
 ```
 
 See the [AWS guide](aws/README.md) for full documentation.
@@ -87,6 +114,19 @@ API Management receives the webhook and starts each agent as a Container Apps Jo
 Quick start example:
 
 ```hcl
+terraform {
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+    scalr = {
+      source  = "scalr/scalr"
+      version = "~> 3.8"
+    }
+  }
+}
+
 provider "azurerm" {
   features {}                                  # Required by azurerm
   resource_provider_registrations = "extended" # Registers Microsoft.App
@@ -101,6 +141,10 @@ module "scalr_serverless_agent_pool" {
   container_cpu       = 4                  # CPU cores per run
   container_memory_gb = 8                  # Memory per run, GB
 
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
   agent_environment = { # Extra agent options
     # SCALR_AGENT_DEBUG = "true"
   }
@@ -109,6 +153,15 @@ module "scalr_serverless_agent_pool" {
   # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
   # scalr_agent_cache_enabled = true
 }
+```
+
+Set up credentials and apply:
+
+```shell
+az login
+export ARM_SUBSCRIPTION_ID=$(az account show --query id --output tsv)
+export SCALR_HOSTNAME=<account>.scalr.io SCALR_ACCOUNT_ID=<account-id> SCALR_TOKEN=<token>
+tofu init && tofu apply
 ```
 
 See the [Azure guide](azure/README.md) for full documentation.
@@ -123,7 +176,22 @@ To upgrade a deployment:
 2. Set `ref` in the module `source` to the new tag, for example `?ref=v0.2.0`.
 3. Run `tofu init` to download the new module version, then review `tofu plan` and apply. If the changelog raises a provider minimum and your lock file pins an older provider, run `tofu init -upgrade` instead.
 
+To upgrade from a release before 0.1.0, which you applied from a clone of this repository, deploy a new pool with the module next to the old one, make it the default pool, and destroy the old deployment. [UPGRADE-0.1.0.md](docs/UPGRADE-0.1.0.md#side-by-side) describes this, and also a state migration for pools that many workspaces set explicitly.
+
 Releases follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor release can include breaking changes.
+
+## Versioning policy
+
+The modules deploy the [Scalr Agent](https://docs.scalr.io/docs/agent-pools) from the [`scalr/agent`](https://hub.docker.com/r/scalr/agent) image. The agent is versioned independently from the modules.
+
+For production, choose an agent version when you set up the pool, and pin it with `agent_image_tag`. A new agent release can include breaking changes, so read the [Scalr Agent changelog](https://docs.scalr.io/docs/changelog) before you upgrade. To upgrade the agent, change the tag to a [newer release](https://hub.docker.com/r/scalr/agent/tags) and apply.
+
+With the default `latest`, which the quick start uses, the pool picks up new agent releases, including breaking ones, without a change on your side. On AWS, each run pulls the image. On Azure, the module imports it into the registry on the first apply of each day.
+
+The two changelogs cover different scopes:
+
+- [Scalr Agent changelog](https://docs.scalr.io/docs/changelog): agent changes and new Scalr platform features.
+- [CHANGELOG.md](CHANGELOG.md): module changes, such as cloud resources, variables, and defaults.
 
 ## Contributing
 

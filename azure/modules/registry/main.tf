@@ -1,6 +1,8 @@
 locals {
-  # e.g. "docker.io/scalr/agent:latest" → "scalr/agent:latest"
-  image_ref = replace(var.source_image, "docker.io/", "")
+  # The image keeps its path without the registry host: "docker.io/scalr/agent:latest" becomes
+  # "scalr/agent:latest".
+  image_ref       = regex("^[^/]+/(.+)$", var.source_image)[0]
+  subscription_id = split("/", azurerm_container_registry.this.id)[2]
 }
 
 resource "azurerm_container_registry" "this" {
@@ -23,8 +25,8 @@ resource "azurerm_container_registry" "this" {
 
 # Import the image from Docker Hub into ACR so ACI pulls within Azure's network.
 resource "terraform_data" "import_image" {
-  # A new launcher version imports the image again, so an upgrade also refreshes a moving tag
-  # such as latest.
+  # A change of refresh_key, such as a new launcher version, imports the image again, so a moving
+  # tag such as latest is refreshed.
   triggers_replace = [
     azurerm_container_registry.this.login_server,
     var.source_image,
@@ -32,11 +34,34 @@ resource "terraform_data" "import_image" {
   ]
 
   provisioner "local-exec" {
+    # The Azure CLI ignores the ARM_* variables of the azurerm provider. With a service principal
+    # in them, such as in a Scalr remote run, the script signs the CLI in with it, in a temporary
+    # configuration directory. Otherwise it uses the existing `az login`.
     # The import pulls anonymously from shared Azure addresses, so Docker Hub may throttle it.
     interpreter = ["/bin/sh", "-c"]
     command     = <<-EOT
+      set -u
+      if [ -n "$${ARM_CLIENT_ID:-}" ] && [ -n "$${ARM_TENANT_ID:-}" ]; then
+        oidc_token="$${ARM_OIDC_TOKEN:-}"
+        if [ -z "$oidc_token" ] && [ -n "$${ARM_OIDC_TOKEN_FILE_PATH:-}" ]; then
+          oidc_token=$(cat "$ARM_OIDC_TOKEN_FILE_PATH") || exit 1
+        fi
+        if [ -n "$${ARM_CLIENT_SECRET:-}" ] || [ -n "$oidc_token" ]; then
+          AZURE_CONFIG_DIR=$(mktemp -d) || exit 1
+          export AZURE_CONFIG_DIR
+          trap 'rm -rf "$AZURE_CONFIG_DIR"' EXIT
+          if [ -n "$${ARM_CLIENT_SECRET:-}" ]; then
+            az login --service-principal --username "$ARM_CLIENT_ID" --password "$ARM_CLIENT_SECRET" \
+              --tenant "$ARM_TENANT_ID" --allow-no-subscriptions --output none || exit 1
+          else
+            az login --service-principal --username "$ARM_CLIENT_ID" --federated-token "$oidc_token" \
+              --tenant "$ARM_TENANT_ID" --allow-no-subscriptions --output none || exit 1
+          fi
+        fi
+      fi
       for attempt in 1 2 3; do
-        az acr import --name ${azurerm_container_registry.this.name} --source ${var.source_image} --image ${local.image_ref} --force && exit 0
+        az acr import --subscription ${local.subscription_id} --name ${azurerm_container_registry.this.name} \
+          --source ${var.source_image} --image ${local.image_ref} --force && exit 0
         echo "Image import attempt $attempt failed" >&2
         [ "$attempt" -lt 3 ] && sleep 30
       done

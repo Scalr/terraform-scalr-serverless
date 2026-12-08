@@ -15,6 +15,12 @@ terraform {
 locals {
   # Reported to Scalr in the Scalr-Launcher-Version response header. Bump it with each release.
   launcher_version = "0.1.0"
+  # A repository without a registry host is on Docker Hub.
+  agent_image_repository = (
+    can(regex("^([^/]*[.:][^/]*|localhost)/", var.agent_image_registry))
+    ? var.agent_image_registry
+    : "docker.io/${var.agent_image_registry}"
+  )
 }
 
 module "resource_group" {
@@ -54,8 +60,12 @@ module "registry" {
   name                = var.name_prefix
   location            = var.azure_location
   resource_group_name = module.resource_group.name
-  source_image        = "docker.io/${var.container_image}"
-  refresh_key         = local.launcher_version
+  source_image        = "${local.agent_image_repository}:${var.agent_image_tag}"
+  # A new launcher version imports the image again, and so does the first apply of a day for latest.
+  refresh_key = join("/", [
+    local.launcher_version,
+    var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : "",
+  ])
 }
 
 module "agent_pool" {

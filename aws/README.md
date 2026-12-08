@@ -81,6 +81,19 @@ For the Terraform and provider versions, see [Requirements](#requirements).
 Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
 ```hcl
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.76"
+    }
+    scalr = {
+      source  = "scalr/scalr"
+      version = "~> 3.8"
+    }
+  }
+}
+
 provider "aws" {
   region = "us-east-1" # AWS region
 }
@@ -92,6 +105,10 @@ module "scalr_serverless_agent_pool" {
   ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
   ecs_limit_memory = 8192             # Memory per run, MB
 
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
   agent_environment = { # Extra agent options
     # SCALR_AGENT_DEBUG = "true"
   }
@@ -101,6 +118,13 @@ module "scalr_serverless_agent_pool" {
   # scalr_agent_cache_enabled = true
 }
 ```
+
+To apply on your machine, sign in with the AWS CLI, for example with `aws sso login`, and set `AWS_PROFILE`.
+
+To apply in a Scalr workspace, link to the workspace:
+
+- An [AWS provider configuration](https://docs.scalr.io/docs/aws).
+- A [Scalr provider configuration](https://docs.scalr.io/docs/scalr) with a token that has the `agent-pools:create`, `agent-pools:read`, `agent-pools:update`, and `agent-pools:delete` permissions at the account scope. The module creates an account agent pool and its token, which the workspace's own token cannot do.
 
 The apply creates the AWS resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. The provider's `region` selects the AWS region. For a second deployment in the same AWS account, set unique `ecs_cluster_name`, `ecs_task_name`, `lambda_function_name`, and `vpc_name`. Scalr agent pool names are unique in a Scalr account, so also set a unique `agent_pool_name`. A complete configuration is in [examples/aws](../examples/aws/main.tf).
 
@@ -119,6 +143,12 @@ agent_environment = {
 An entry overrides the module's value for the same name, such as `SCALR_AGENT_LOG_FORMAT`. The module always sets `SCALR_AGENT_TOKEN` and `SCALR_AGENT_SINGLE`, and rejects them in `agent_environment`.
 
 The values are stored in plain text in the ECS task definition. Do not put secrets in `agent_environment`.
+
+### Agent image
+
+The agent runs `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub. Fargate pulls the image when each task starts, so with `latest`, each run gets the newest agent.
+
+For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
 
 ## Cache persistence
 
@@ -235,7 +265,7 @@ aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn> \
   --query 'tasks[].{task: stoppedReason, containers: containers[].reason}'
 ```
 
-Check that `ecs_image` exists, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. The agent logs are in CloudWatch:
+Check that `agent_image_registry` with the `agent_image_tag` tag exists, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. The agent logs are in CloudWatch:
 
 ```shell
 aws logs filter-log-events --log-group-name /ecs/scalr-agent-pool-cluster
@@ -292,7 +322,8 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 | ecs_task_name | ECS task definition family and agent container name | `"scalr-agent-run"` |
 | ecs_limit_cpu | ECS task CPU units (1024 = 1 vCPU) | `4096` |
 | ecs_limit_memory | ECS task memory (MB). With 4 vCPU, Fargate accepts 8192 to 30720 | `8192` |
-| ecs_image | Agent container image | `"scalr/agent:latest"` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag` | `"scalr/agent"` |
+| agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, each task pulls the newest agent. See the versioning policy in the README | `"latest"` |
 | lambda_function_name | Lambda function name. Its IAM role and policy names start with it | `"scalr-agent"` |
 | lambda_handler | Lambda handler | `"lambda_function.lambda_handler"` |
 | lambda_runtime | Lambda Python runtime. The handler requires `python3.11` or later | `"python3.13"` |

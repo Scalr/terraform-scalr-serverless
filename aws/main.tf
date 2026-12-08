@@ -109,7 +109,7 @@ module "ecs" {
   allow_all_ingress = var.allow_all_ingress
   limit_cpu         = var.ecs_limit_cpu
   limit_memory      = var.ecs_limit_memory
-  image             = var.ecs_image
+  image             = "${var.agent_image_registry}:${var.agent_image_tag}"
   cluster_name      = var.ecs_cluster_name
   task_name         = var.ecs_task_name
   scalr_url         = module.agent_pool.scalr_url

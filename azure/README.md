@@ -49,7 +49,7 @@ Each response reports the launcher version in the `Scalr-Launcher-Version` heade
 
 ## Prerequisites
 
-- The Azure CLI, signed in with `az login` to the target subscription. The module imports the agent image with `az acr import`, also when the azurerm provider uses another [authentication method](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs). Set the subscription with `ARM_SUBSCRIPTION_ID`.
+- The Azure CLI. The module imports the agent image with `az acr import`. When `ARM_CLIENT_ID` and `ARM_TENANT_ID` are set with `ARM_CLIENT_SECRET` or an OIDC token (`ARM_OIDC_TOKEN` or `ARM_OIDC_TOKEN_FILE_PATH`), the import signs the CLI in with that service principal. Otherwise, sign in with `az login`.
 - A POSIX shell at `/bin/sh` for the image import, such as on Linux, macOS, or WSL on Windows.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 
@@ -60,6 +60,19 @@ For the Terraform and provider versions, see [Requirements](#requirements).
 Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
 ```hcl
+terraform {
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+    scalr = {
+      source  = "scalr/scalr"
+      version = "~> 3.8"
+    }
+  }
+}
+
 provider "azurerm" {
   features {}                                  # Required by azurerm
   resource_provider_registrations = "extended" # Registers Microsoft.App
@@ -74,6 +87,10 @@ module "scalr_serverless_agent_pool" {
   container_cpu       = 4                  # CPU cores per run
   container_memory_gb = 8                  # Memory per run, GB
 
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
   agent_environment = { # Extra agent options
     # SCALR_AGENT_DEBUG = "true"
   }
@@ -83,6 +100,13 @@ module "scalr_serverless_agent_pool" {
   # scalr_agent_cache_enabled = true
 }
 ```
+
+To apply on your machine, sign in with `az login` and set `ARM_SUBSCRIPTION_ID`.
+
+To apply in a Scalr workspace, link to the workspace:
+
+- An [Azure provider configuration](https://docs.scalr.io/docs/azure).
+- A [Scalr provider configuration](https://docs.scalr.io/docs/scalr) with a token that has the `agent-pools:create`, `agent-pools:read`, `agent-pools:update`, and `agent-pools:delete` permissions at the account scope. The module creates an account agent pool and its token, which the workspace's own token cannot do.
 
 The apply creates the Azure resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. API Management, the registry, and the storage account need names that are unique across Azure, so choose a `name_prefix` of your own. Scalr agent pool names are unique in a Scalr account, so set a unique `agent_pool_name` for a second deployment. A complete configuration is in [examples/azure](../examples/azure/main.tf).
 
@@ -108,13 +132,11 @@ The webhook policy embeds the agent container, including these values, and API M
 
 ### Agent image
 
-The module mirrors `container_image` into the Container Registry, and the job runs the mirrored copy. It imports the image again when `container_image` or the module version changes, so an upgrade also picks up a newer `latest`. To pick up a newer image between releases, import it again:
+The module imports `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub, into the Container Registry, and the job runs the imported copy. The source registry must allow anonymous pulls.
 
-```shell
-tofu apply -replace='module.scalr_serverless_agent_pool.module.registry.terraform_data.import_image'
-```
+With `latest`, the first apply of each day imports the image again, so that plan shows the import replaced. Nothing runs between applies, so the job uses the image of the last apply.
 
-To control upgrades, set `container_image` to a version tag, `scalr/agent:<version>`.
+For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
 
 ## Cache persistence
 
@@ -187,7 +209,9 @@ The other commands use the default resource names. Replace them if you set `reso
 
 ### Apply fails while importing the agent image
 
-The module imports `container_image` from Docker Hub into the registry. Docker Hub limits anonymous pulls, so the import tries three times before it fails with `TOOMANYREQUESTS`. Run `tofu apply` again later.
+The module imports the agent image from Docker Hub into the registry. Docker Hub limits anonymous pulls, so the import tries three times before it fails with `TOOMANYREQUESTS`. Run `tofu apply` again later.
+
+With `Please run 'az login' to setup account`, the Azure CLI has no sign-in. On your machine, run `az login`. In a Scalr workspace, link an [Azure provider configuration](https://docs.scalr.io/docs/azure) that uses a client secret or OIDC.
 
 ### Apply fails with `MissingSubscriptionRegistration`
 
@@ -276,7 +300,8 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | resource_group_name | Resource group name | `"scalr-serverless-rg"` |
 | name_prefix | Prefix for all resource names. API Management, the registry, and the storage account need names that are unique across Azure | `"scalr-agent"` |
 | agent_pool_name | Scalr agent pool name | `"azure-serverless"` |
-| container_image | Agent container image | `"scalr/agent:latest"` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. The registry must allow anonymous pulls | `"scalr/agent"` |
+| agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, the first apply of each day imports the image again. See the versioning policy in the README | `"latest"` |
 | container_cpu | CPU cores per job execution | `4` |
 | container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
 | job_timeout | Seconds a job execution can run before Container Apps stops it | `3600` |

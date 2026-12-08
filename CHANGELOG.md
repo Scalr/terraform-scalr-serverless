@@ -14,6 +14,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS and Azure:** the agent cache is off by default. All runs of the pool share the cache, so one workspace can change the binaries that other workspaces run, and the cache adds cost. To keep it, set `scalr_agent_cache_enabled = true`. Otherwise the apply deletes the EFS file system on AWS or the storage account on Azure. When you upgrade from a clone, keep the cache during the migration and turn it off in a later apply, as the [upgrade guide](docs/UPGRADE-0.1.0.md) describes.
 - **AWS:** the agent cache uses the `elastic` EFS throughput mode instead of 100 MiB/s provisioned throughput. Provisioned throughput is billed even when idle. To keep it, set `scalr_agent_cache_throughput_mode = "provisioned"` and `scalr_agent_cache_provisioned_throughput = 100`.
 - **Azure:** the `max_parallel_runs` variable is removed. It had no effect. Remove it from your configuration.
+- **AWS and Azure:** `agent_image_registry` and `agent_image_tag` replace `ecs_image` on AWS and `container_image` on Azure. The default is still `scalr/agent:latest`. If you set the image, such as `scalr/agent:<version>`, set `agent_image_tag = "<version>"` instead, and `agent_image_registry` for another repository.
 - **AWS:** the AWS provider must be 5.76 or later, below 6.0. If your lock file pins an older version, run `tofu init -upgrade`.
 - **AWS:** `lambda_runtime` accepts only `python3.11` or later. Change an older value before you apply.
 - **AWS:** the webhook needs an `Idempotency-Key` header, and returns the status codes from the [manual setup guide](https://docs.scalr.io/docs/serverless-aws-fargate): `202` with the `taskArn` when ECS accepts the task, `400` without the header, and `502` when the launch fails.
@@ -33,6 +34,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS:** `agent_pool_name` sets the name of the Scalr agent pool. The default, `webhook-agent-pool`, is the name the pool had before.
 - **Azure:** the plan fails when `agent_environment` makes the webhook policy larger than API Management allows (16384 bytes).
 - **AWS and Azure:** `examples/aws` and `examples/azure` contain a complete configuration for each platform.
+- **Azure:** the image import signs the Azure CLI in with the service principal from the `ARM_*` variables, with a client secret or OIDC. A Scalr workspace with an Azure provider configuration can apply the module in a remote run.
 
 ### Changed
 
@@ -57,7 +59,8 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS:** the EFS file system of the cache is named `<vpc_name>-cache` instead of `<vpc_name>-cache-cache`. Existing file systems are not replaced.
 - **AWS:** the Name tag of the ECS tasks security group matches its name.
 - **AWS:** with `allow_all_ingress = false`, plans no longer show a change to the ECS tasks security group every time.
-- **Azure:** an upgrade of the module also updates the agent image when it uses a moving tag such as `latest`. Before, the registry kept the image of the first apply. A throttled image import is retried.
+- **Azure:** the registry no longer keeps the image of the first apply for a moving tag. With `agent_image_tag = "latest"`, the first apply of each day and an upgrade of the module import the image again. A throttled image import is retried.
+- **Azure:** the image import uses the subscription of the registry. Before, it used the default subscription of the Azure CLI.
 - **Azure:** an apply no longer replaces the Container Apps environment.
 - **Azure:** plans no longer show a change to the workload profile of the Container Apps environment and job every time.
 - **Azure:** the webhook gets an answer within Scalr's 15-second timeout: it stops waiting for the job start after 10 seconds. A start that Azure confirms late can still cause a retry and a second execution. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that execution finds its task taken and exits.

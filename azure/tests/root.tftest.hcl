@@ -6,6 +6,10 @@ mock_provider "azurerm" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg" }
   }
 
+  mock_resource "azurerm_container_registry" {
+    defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.ContainerRegistry/registries/scalrserverlessacr" }
+  }
+
   mock_resource "azurerm_subnet" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.Network/virtualNetworks/scalr-agent-vnet/subnets/scalr-agent-cae" }
   }

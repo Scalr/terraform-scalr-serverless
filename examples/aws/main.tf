@@ -26,6 +26,10 @@ module "scalr_serverless_agent_pool" {
   ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
   ecs_limit_memory = 8192             # Memory per run, MB
 
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
   agent_environment = { # Extra agent options
     # SCALR_AGENT_DEBUG = "true"
   }

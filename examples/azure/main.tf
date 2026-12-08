@@ -30,6 +30,10 @@ module "scalr_serverless_agent_pool" {
   container_cpu       = 4                  # CPU cores per run
   container_memory_gb = 8                  # Memory per run, GB
 
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
   agent_environment = { # Extra agent options
     # SCALR_AGENT_DEBUG = "true"
   }

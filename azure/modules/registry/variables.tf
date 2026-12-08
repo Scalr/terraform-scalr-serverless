@@ -14,7 +14,7 @@ variable "resource_group_name" {
 }
 
 variable "source_image" {
-  description = "Source Docker Hub image to import (e.g. docker.io/scalr/agent:latest)"
+  description = "Image to import, with the registry host and the tag, such as docker.io/scalr/agent:latest"
   type        = string
 }
 
