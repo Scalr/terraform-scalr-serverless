@@ -2,7 +2,7 @@
 
 The Git tag sets the version. Tags are named `vX.Y.Z`, following [Semantic Versioning](https://semver.org/). The AWS and Azure modules share one version.
 
-The launcher version follows the module version: `LAUNCHER_VERSION` in [aws/lambda_function.py](aws/lambda_function.py) and `launcher_version` in [azure/main.tf](azure/main.tf) always equal the version of the top section of [CHANGELOG.md](CHANGELOG.md). Scalr shows the launcher version on the agent pool and warns about older launchers. The [tests](tests/test_lambda_function.py) fail when one of them differs.
+The launcher version is the [launcher contract version](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions) that the modules implement, not the module version. Scalr shows it on the agent pool and warns about launchers that implement an older contract than it supports. `LAUNCHER_VERSION` in [aws/lambda_function.py](aws/lambda_function.py) and `launcher_version` in [azure/main.tf](azure/main.tf) must be equal; the [tests](tests/test_lambda_function.py) fail when they differ. Raise both only when the modules implement a newer contract version, and name it in the changelog entry.
 
 A release has three parts: a section in [CHANGELOG.md](CHANGELOG.md), the tag, and a GitHub release. No workflow runs on the tag, so you create the GitHub release yourself.
 
@@ -23,14 +23,13 @@ The top section of the changelog is the next release. Its heading names the vers
 ```
 
 - Add entries to the top section. If its tag exists, start a section for the next version above it.
-- When you start a section, set the launcher version to the same `X.Y.Z`.
-- If a later change makes the release breaking, raise the version in the heading and the launcher version in the same pull request.
+- If a later change makes the release breaking, raise the version in the heading in the same pull request.
 - End each section, except the first release, with a compare link: `[Full Changelog](https://github.com/Scalr/terraform-scalr-serverless/compare/v<previous>...vX.Y.Z)`.
 
 ## Release steps
 
 1. Merge the changes of the release into `main`, with their changelog entries under `(Unreleased)`.
-2. Open a pull request that replaces `Unreleased` with today's date, `YYYY-MM-DD`. Check that the heading, the compare link, and the launcher version match the release version. Run `just lint`, `just validate`, and `just test`.
+2. Open a pull request that replaces `Unreleased` with today's date, `YYYY-MM-DD`. Check that the heading and the compare link match the release version. Run `just lint`, `just validate`, and `just test`.
 3. After the pull request merges, tag its merge commit on `main` and push the tag:
 
    ```shell

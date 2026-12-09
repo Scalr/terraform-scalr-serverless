@@ -13,7 +13,8 @@ terraform {
 }
 
 locals {
-  # Reported to Scalr in the Scalr-Launcher-Version response header. Bump it with each release.
+  # The launcher contract version the webhook implements, reported in the Scalr-Launcher-Version
+  # response header. See https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions.
   launcher_version = "0.1.0"
   # A repository without a registry host is on Docker Hub.
   agent_image_repository = (
@@ -61,11 +62,8 @@ module "registry" {
   location            = var.azure_location
   resource_group_name = module.resource_group.name
   source_image        = "${local.agent_image_repository}:${var.agent_image_tag}"
-  # A new launcher version imports the image again, and so does the first apply of a day for latest.
-  refresh_key = join("/", [
-    local.launcher_version,
-    var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : "",
-  ])
+  # The first apply of a day imports latest again.
+  refresh_key = var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }
 
 module "agent_pool" {

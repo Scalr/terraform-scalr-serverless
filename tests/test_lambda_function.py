@@ -1,7 +1,6 @@
 import base64
 import hashlib
 import json
-import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -179,33 +178,11 @@ def test_ecs_error_returns_502(ecs: Stubber, error_code: str) -> None:
     )
 
 
-def get_changelog_version() -> str:
-    """Return the version of the top section of CHANGELOG.md."""
-    changelog = (Path(__file__).parent.parent / "CHANGELOG.md").read_text()
-    top_section = re.search(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.MULTILINE)
-    assert top_section is not None, (
-        "CHANGELOG.md has no release section. Start one with a '## [X.Y.Z](...)' heading, "
-        "as RELEASING.md describes."
-    )
-    return top_section.group(1)
-
-
-def test_aws_launcher_version_follows_the_module_version() -> None:
-    """The AWS launcher reports the version of the top changelog section."""
-    version = get_changelog_version()
-
-    assert version == lambda_function.LAUNCHER_VERSION, (
-        f"The top section of CHANGELOG.md is {version}, but LAUNCHER_VERSION in "
-        f"aws/lambda_function.py is {lambda_function.LAUNCHER_VERSION}. Set it to {version}."
-    )
-
-
-def test_azure_launcher_version_follows_the_module_version() -> None:
-    """The Azure launcher reports the version of the top changelog section."""
-    version = get_changelog_version()
+def test_launcher_version_is_the_same_on_aws_and_azure() -> None:
+    """Both launchers report the same launcher contract version."""
     azure_root = (Path(__file__).parent.parent / "azure/main.tf").read_text()
 
-    assert f'launcher_version = "{version}"' in azure_root, (
-        f"The top section of CHANGELOG.md is {version}, but launcher_version in azure/main.tf "
-        f"differs. Set it to {version}."
+    assert f'launcher_version = "{lambda_function.LAUNCHER_VERSION}"' in azure_root, (
+        f"LAUNCHER_VERSION in aws/lambda_function.py is {lambda_function.LAUNCHER_VERSION}, but "
+        "launcher_version in azure/main.tf differs. Both implement one launcher contract version."
     )

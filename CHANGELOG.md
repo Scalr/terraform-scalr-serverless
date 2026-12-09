@@ -23,7 +23,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 ### Added
 
 - **AWS and Azure:** the agent can run only the task it was started for. The webhook passes the `SCALR_AGENT_DEDICATED_*` options from Scalr to the agent container. With `SCALR_AGENT_DEDICATED_TASK_ID`, the agent exits when its task is already taken, canceled, or finished. Older agents ignore the option.
-- **AWS and Azure:** the webhook reports the launcher type and version in the `Scalr-Launcher-Type` and `Scalr-Launcher-Version` headers. The type is `aws-lambda` or `azure-api-management`, and the version starts at `0.1.0`. Scalr shows both on the agent pool.
+- **AWS and Azure:** the webhook reports the launcher type and version in the `Scalr-Launcher-Type` and `Scalr-Launcher-Version` headers. The type is `aws-lambda` or `azure-api-management`. The version is the [launcher contract version](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions) that the module implements, `0.1.0` in this release, not the module version. Scalr shows both on the agent pool.
 - **AWS:** retries of the same webhook no longer start extra Fargate tasks. The Lambda function passes a hash of the `Idempotency-Key` header to ECS as `clientToken`.
 - **AWS:** each Fargate task is tagged with its run, agent task, workspace, and environment IDs and the action, and `startedBy` is the run ID. To find the task of a run, use `aws ecs list-tasks --started-by <run-id>`. The Lambda role gets `ecs:TagResource`, limited to tagging during `RunTask`.
 - **AWS and Azure:** `scalr_agent_cache_enabled` turns on the persistent agent cache. Later runs reuse the OpenTofu and Terraform binaries and the providers instead of downloading them again.
@@ -59,7 +59,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS:** the EFS file system of the cache is named `<vpc_name>-cache` instead of `<vpc_name>-cache-cache`. Existing file systems are not replaced.
 - **AWS:** the Name tag of the ECS tasks security group matches its name.
 - **AWS:** with `allow_all_ingress = false`, plans no longer show a change to the ECS tasks security group every time.
-- **Azure:** the registry no longer keeps the image of the first apply for a moving tag. With `agent_image_tag = "latest"`, the first apply of each day and an upgrade of the module import the image again. A throttled image import is retried.
+- **Azure:** the registry no longer keeps the image of the first apply for a moving tag. With `agent_image_tag = "latest"`, the first apply of each day imports the image again. A throttled image import is retried.
 - **Azure:** the image import uses the subscription of the registry. Before, it used the default subscription of the Azure CLI.
 - **Azure:** an apply no longer replaces the Container Apps environment.
 - **Azure:** plans no longer show a change to the workload profile of the Container Apps environment and job every time.
