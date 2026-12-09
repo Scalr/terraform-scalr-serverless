@@ -14,5 +14,5 @@ max_retries = 3
 # docs that ship with a pending docs change. Remove an entry once its target is published.
 exclude = [
   '^https://github\.com/Scalr/terraform-scalr-serverless/(tree|compare)/v\d',
-  '^https://docs\.scalr\.io/docs/serverless-webhooks#launcher-requirements$',
+  '^https://docs\.scalr\.io/docs/serverless-webhooks#launcher-(requirements|contract-versions)$',
 ]
