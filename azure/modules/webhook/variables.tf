@@ -68,34 +68,29 @@ variable "storage_account_name" {
   description = "Azure Files storage account name for cache (optional)"
   type        = string
   default     = ""
+  # The root passes null when the cache is off.
+  nullable = false
 }
 
 variable "storage_account_key" {
   description = "Azure Files storage account key for cache (optional)"
   type        = string
   default     = ""
-  sensitive   = true
+  # The root passes null when the cache is off.
+  nullable  = false
+  sensitive = true
 }
 
-variable "terraform_cache_share_name" {
-  description = "Azure Files share for Terraform module cache"
+variable "scalr_agent_cache_share_name" {
+  description = "Azure Files share for the agent cache"
   type        = string
   default     = ""
-}
-
-variable "providers_cache_share_name" {
-  description = "Azure Files share for Terraform provider cache"
-  type        = string
-  default     = ""
+  # The root passes null when the cache is off.
+  nullable = false
 }
 
 variable "job_timeout" {
   description = "Maximum run time per agent job in seconds"
-  type        = number
-}
-
-variable "max_parallel_runs" {
-  description = "Maximum number of parallel agent runs"
   type        = number
 }
 
@@ -107,4 +102,9 @@ variable "agent_environment" {
     condition     = length(setintersection(keys(var.agent_environment), ["SCALR_AGENT_TOKEN", "SCALR_AGENT_SINGLE"])) == 0
     error_message = "agent_environment cannot set SCALR_AGENT_TOKEN or SCALR_AGENT_SINGLE. The module sets them."
   }
+}
+
+variable "launcher_version" {
+  description = "Launcher version reported to Scalr in the Scalr-Launcher-Version response header"
+  type        = string
 }

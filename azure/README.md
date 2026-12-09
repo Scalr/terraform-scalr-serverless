@@ -4,9 +4,23 @@ Deploys a Scalr serverless agent pool on Azure. Each Terraform or OpenTofu run e
 
 Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serverless-agents-pools).
 
-## Architecture
+## Contents
 
-Solid arrows show how a webhook starts an agent and how the agent accesses its cache. The dotted arrow shows the agent's separate connection back to Scalr during the run.
+- [Architecture](#architecture)
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+- [Agent configuration](#agent-configuration)
+- [Cache persistence](#cache-persistence)
+- [Security](#security)
+- [Cost estimate](#cost-estimate)
+- [Troubleshooting](#troubleshooting)
+- [Reference](#reference)
+  - [Requirements](#requirements)
+  - [Modules](#modules)
+  - [Inputs](#inputs)
+  - [Outputs](#outputs)
+
+## Architecture
 
 ```mermaid
 ---
@@ -18,60 +32,94 @@ config:
 ---
 flowchart LR
     accTitle: Azure serverless agent pool request flow
-    accDescr: Scalr sends a webhook to API Management. API Management checks the subscription key and uses its managed identity to start a Container Apps Job execution. The single-run agent mounts the Azure Files cache and connects back to Scalr to execute the run.
-    scalr[Scalr] -- "webhook" --> apim[API Management<br/>authenticates webhook]
-    apim -- "starts job" --> job[Container Apps Job<br/>runs Scalr agent]
-    job -- "mounts" --> files[(Azure Files<br/>stores downloads)]
-    job -. "connects back" .-> scalr
+    accDescr: Scalr sends a webhook to API Management. API Management checks the subscription key and uses its managed identity to start a Container Apps Job execution. With the cache enabled, the single-run agent mounts the Azure Files cache. The agent connects back to Scalr to execute the run.
+    scalr[Scalr] -- "sends webhook<br/>for a queued run" --> apim[API Management]
+    apim -- "authenticates webhook,<br/>starts agent container" --> job[Container Apps Job]
+    job -- "mounts, if enabled" --> files[(Optional Azure Files cache)]
+    job -. "agent connects back,<br/>executes one run" .-> scalr
 ```
 
-API Management (APIM) authenticates each webhook using the subscription key in the `Ocp-Apim-Subscription-Key` header. It uses its managed identity to start a Container Apps Job execution. The agent container runs in single-run mode (`SCALR_AGENT_SINGLE=true`). It starts in 5 to 15 seconds, connects to Scalr, executes the run, and exits. The Azure Files shares keep providers and modules between runs, so later runs skip those downloads.
+API Management (APIM) authenticates each webhook using the subscription key in the `Ocp-Apim-Subscription-Key` header. It uses its managed identity to start a Container Apps Job execution. The agent container runs in single-run mode (`SCALR_AGENT_SINGLE=true`). It starts in 5 to 15 seconds, connects to Scalr, executes the run, and exits. With the cache enabled, the agent keeps its cache on an Azure Files share. See [Cache persistence](#cache-persistence).
 
-### Webhook delivery and idempotency
+### Webhook delivery
 
-The Container Apps Job start API has no idempotency key, so this module does not deduplicate deliveries. A retried delivery can start an extra agent that finds no task and exits. See the [webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries).
+Scalr delivers each webhook at least once and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Container Apps Job start API has no idempotency key, so this module does not deduplicate deliveries. A retry can start an extra agent. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that agent finds its task taken and exits.
+
+Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
 ## Prerequisites
 
-- Terraform 1.0 or later, or OpenTofu.
-- The Azure CLI, signed in with `az login`, or another [azurerm authentication method](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs).
-- A Scalr account and an API token. The Scalr provider reads them from the `SCALR_HOSTNAME` and `SCALR_TOKEN` environment variables.
+- The Azure CLI. The module imports the agent image with `az acr import`. When `ARM_CLIENT_ID` and `ARM_TENANT_ID` are set with `ARM_CLIENT_SECRET` or an OIDC token (`ARM_OIDC_TOKEN` or `ARM_OIDC_TOKEN_FILE_PATH`), the import signs the CLI in with that service principal. Otherwise, sign in with `az login`.
+- A POSIX shell at `/bin/sh` for the image import, such as on Linux, macOS, or WSL on Windows.
+- A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 
-## Quick start
+For the Terraform and provider versions, see [Requirements](#requirements).
 
-1. Copy the example variables and edit them for your environment:
+## Installation
 
-   ```bash
-   cd azure
-   cp terraform.tfvars.example terraform.tfvars
-   ```
+Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
-2. Run `tofu init`, then `tofu apply`. The apply creates the Azure resources and the Scalr agent pool, and registers the webhook endpoint with Scalr.
+```hcl
+terraform {
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
+    }
+    scalr = {
+      source  = "scalr/scalr"
+      version = "~> 3.8"
+    }
+  }
+}
+
+provider "azurerm" {
+  features {}                                  # Required by azurerm
+  resource_provider_registrations = "extended" # Registers Microsoft.App
+}
+
+module "scalr_serverless_agent_pool" {
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
+
+  name_prefix         = "scalr-acme"       # Globally unique name prefix
+  azure_location      = "eastus"           # Azure region
+  agent_pool_name     = "azure-serverless" # Scalr pool name
+  container_cpu       = 4                  # CPU cores per run
+  container_memory_gb = 8                  # Memory per run, GB
+
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
+  agent_environment = { # Extra agent options
+    # SCALR_AGENT_DEBUG = "true"
+  }
+
+  # A persistent cache lets later runs skip the binary and provider downloads.
+  # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
+  # scalr_agent_cache_enabled = true
+}
+```
+
+To apply on your machine, sign in with `az login` and set `ARM_SUBSCRIPTION_ID`.
+
+To apply in a Scalr workspace, link to the workspace:
+
+- An [Azure provider configuration](https://docs.scalr.io/docs/azure) with **Export provider configuration as shell variables into the run pipeline** enabled. The image import signs the Azure CLI in with these variables.
+- A [Scalr provider configuration](https://docs.scalr.io/docs/scalr) with a token that has the `agent-pools:create`, `agent-pools:read`, `agent-pools:update`, and `agent-pools:delete` permissions at the account scope. The module creates an account agent pool and its token, which the workspace's own token cannot do.
+
+The apply creates the Azure resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. API Management, the registry, and the storage account need names that are unique across Azure, so choose a `name_prefix` of your own. Scalr agent pool names are unique in a Scalr account, so set a unique `agent_pool_name` for a second deployment. A complete configuration is in [examples/azure](../examples/azure/main.tf).
 
 The first apply takes 10 to 15 minutes because APIM provisioning is slow. Later applies take a few minutes.
 
-## Configuration
+To upgrade a deployment, see [Upgrade](../README.md#upgrade).
 
-| Variable | Description | Default |
-|---|---|---|
-| `azure_location` | Azure region | `eastus` |
-| `resource_group_name` | Resource group name | `scalr-serverless-rg` |
-| `name_prefix` | Prefix for all resource names | `scalr-agent` |
-| `agent_pool_name` | Scalr agent pool name | `azure-serverless` |
-| `container_image` | Agent container image | `scalr/agent:latest` |
-| `container_cpu` | CPU cores per job execution | `4` |
-| `container_memory_gb` | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
-| `job_timeout` | Seconds a job execution can run before Container Apps stops it | `3600` |
-| `max_parallel_runs` | Maximum number of concurrent job executions | `10` |
-| `agent_environment` | Extra environment variables for the agent container. See [Agent configuration](#agent-configuration) | `{}` |
-
-### Agent configuration
+## Agent configuration
 
 Set [agent configuration options](https://docs.scalr.io/docs/configuration) with `agent_environment`. Each entry becomes an environment variable of the agent container:
 
 ```hcl
 agent_environment = {
-  SCALR_AGENT_NAME  = "serverless-agent"
   SCALR_AGENT_DEBUG = "true"
 }
 ```
@@ -80,93 +128,198 @@ An entry overrides the module's value for the same name, such as `SCALR_AGENT_LO
 
 The values are stored in plain text in the Container Apps Job. Do not put secrets in `agent_environment`.
 
-## Outputs
+The webhook policy embeds the agent container, including these values, and API Management (Consumption) limits a policy to 16384 bytes. The plan fails when the values make the policy larger, or the apply when a value is known only then.
 
-| Output | Description |
-|---|---|
-| `webhook_url` | APIM endpoint URL. The module registers it with the Scalr agent pool |
-| `api_key` | APIM subscription key (sensitive) |
-| `agent_pool_id` | Scalr agent pool ID |
-| `container_app_job` | Container Apps Job name |
-| `resource_group_name` | Azure resource group name |
+### Agent image
 
-## What gets created
+The module imports `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub, into the Container Registry, and the job runs the imported copy. The source registry must allow anonymous pulls.
 
-| Resource | Purpose |
-|---|---|
-| Resource group | Holds every resource of the deployment |
-| Virtual network and subnet | Network for the Container Apps environment, with a network security group |
-| Container Apps environment | Hosts the job |
-| Container Apps Job | Runs the Scalr agent on demand |
-| API Management (Consumption) | Webhook endpoint with subscription key authentication |
-| Container Registry (Basic) | Mirrors the agent image from Docker Hub |
-| Storage account and file shares | Persistent Terraform provider and module cache |
+With `latest`, the first apply of each day imports the image again, so that plan shows the import replaced. Nothing runs between applies, so the job uses the image of the last apply.
 
-## Cost estimate
+For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
 
-Estimated monthly cost for 1,000 to 2,000 runs per month:
+## Cache persistence
 
-| Resource | Cost |
-|---|---|
-| API Management (Consumption) | Free for the first 1 million calls per month |
-| Container Apps Job | About $0.000012 per vCPU-second and $0.000002 per GiB-second while executions run |
-| Container Registry (Basic) | About $5 |
-| Storage account (50 GB LRS) | About $1 |
-| **Total** | **$10 to $20**, depending on run duration |
+Each run starts in a fresh container, so by default the agent downloads OpenTofu or Terraform and the providers on every run. A persistent cache keeps them between runs.
 
-Container Apps Jobs have a free grant of 180,000 vCPU-seconds and 360,000 GiB-seconds per subscription per month.
+With `scalr_agent_cache_enabled = true`, the module adds an Azure Files share and mounts it at `/scalr-agent-cache` in every agent container (`SCALR_AGENT_CACHE_DIR`). The agent keeps the software binaries and the [provider cache](https://docs.scalr.io/docs/providers-cache) there. To cache modules as well, turn on the [module cache](https://docs.scalr.io/docs/modules-cache):
 
-## Troubleshooting
+```hcl
+scalr_agent_cache_enabled = true
 
-### Check job executions
-
-```bash
-az containerapp job execution list \
-  --resource-group scalr-serverless-rg \
-  --name scalr-agent-agent -o table
+agent_environment = {
+  SCALR_AGENT_MODULE_CACHE_ENABLED = "true"
+}
 ```
 
-### View container logs
+Benefits:
 
-```bash
-az containerapp logs show \
-  --resource-group scalr-serverless-rg \
-  --name scalr-agent-agent --type system
-```
+- Faster runs: later runs skip the downloads.
+- Less network traffic, and runs keep working with cached versions during a registry outage.
 
-### Test the webhook manually
+Drawbacks:
 
-```bash
-API_KEY=$(tofu output -raw api_key)
-WEBHOOK_URL=$(tofu output -raw webhook_url)
-curl -s -X POST "$WEBHOOK_URL" \
-  -H "Ocp-Apim-Subscription-Key: $API_KEY" \
-  -H "Content-Type: application/json" -d '{}'
-```
+- All runs of the pool share the cache, including the binaries that later runs execute. A run in one workspace can change what runs in other workspaces execute. Enable the cache only for a pool whose workspaces share one security perimeter, and use a separate pool for workspaces that must stay isolated.
+- The share adds cost. See [Cost estimate](#cost-estimate).
+- All runs share the throughput of the share, so many concurrent runs can slow each other down.
 
-A successful request returns HTTP `200` with the job execution ID. Each request starts a new execution; the module does not deduplicate on `Idempotency-Key`.
+Turning the cache on or off replaces the Container Apps Job, which stops its running executions. Apply when no runs are in progress. Until the new role assignment takes effect, webhooks can fail with `403`, and Scalr retries them.
 
-### Stop a running execution
-
-```bash
-az rest --method POST --uri \
-  "https://management.azure.com/subscriptions/{sub_id}/resourceGroups/scalr-serverless-rg/providers/Microsoft.App/jobs/scalr-agent-agent/executions/{execution_name}/stop?api-version=2024-03-01"
-```
-
-### Common issues
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| `MissingSubscriptionRegistration` | The `Microsoft.App` resource provider is not registered | The azurerm provider registers it (`resource_provider_registrations = "extended"`). With a restricted service principal, register it yourself: `az provider register --namespace Microsoft.App` |
-| `401` on the webhook | The subscription key does not match the deployed one | Read the key again: `tofu output -raw api_key` |
-| The job starts but the agent picks up no run | Wrong agent token or Scalr URL | Check the `SCALR_URL` and `SCALR_AGENT_TOKEN` environment variables of the job |
-| Slow first webhook call, about 5 s | APIM Consumption cold start | Expected after an idle period |
-| Extra job execution that exits without a run | Scalr retried a delivery after an execution had already started | Expected. See Webhook delivery and idempotency |
+The `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables set the share's [access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) and size limit. When the cache reaches the limit, runs fail to write to it.
 
 ## Security
 
-- **Webhook authentication**: every request needs the APIM subscription key in the `Ocp-Apim-Subscription-Key` header. The URL carries no secret.
-- **Job start**: APIM starts executions with its system-assigned managed identity, which has the Contributor role on the job resource only.
-- **Registry**: the Container Registry (Basic) uses admin credentials. The job pulls images over the Azure network.
-- **Storage**: the storage account requires TLS 1.2, disables public blob access, and enables soft delete.
-- **Network**: the Container Apps subnet has a network security group and is delegated to `Microsoft.App/environments`.
+- **Webhook**: API Management accepts a request only with the subscription key. It does not check the source IP address.
+- **Agent token**: stored as a secret of the Container Apps Job. Values in `agent_environment` are plain text in the job, so do not put secrets there.
+- **Registry**: the Container Registry uses admin credentials and allows public network access.
+- **Cache**: when enabled, all runs of the pool share it. See [Cache persistence](#cache-persistence).
+
+## Cost estimate
+
+Most of the cost comes from these resources. The others, such as API Management and the cache storage, add little.
+
+| Resource | Billed | Pricing |
+|---|---|---|
+| Container Apps Job | Per vCPU-second and GiB-second while runs execute, after a monthly free grant | [Container Apps](https://azure.microsoft.com/pricing/details/container-apps/) |
+| Container Apps environment network | Azure adds a load balancer and a public IP address to the environment. Both are billed every hour, even with no runs | [Load Balancer](https://azure.microsoft.com/pricing/details/load-balancer/) |
+| Container Registry (Basic) | Per day, even with no runs | [Container Registry](https://azure.microsoft.com/pricing/details/container-registry/) |
+
+With no runs, the registry and the load balancer and public IP address that Azure adds to the environment still cost tens of dollars a month.
+
+## Troubleshooting
+
+This section lists common issues and how to fix them.
+
+If your problem is not listed, or you are not sure what went wrong, [open an issue](https://github.com/Scalr/terraform-scalr-serverless/issues). Questions are welcome too. Include the module version, the error, and the webhook response from the delivery in Scalr, and remove secrets such as the API key.
+
+Some entries run `tofu output`. These commands need the module outputs in your configuration:
+
+```hcl
+output "webhook_url" {
+  value = module.scalr_serverless_agent_pool.webhook_url
+}
+
+output "api_key" {
+  value     = module.scalr_serverless_agent_pool.api_key
+  sensitive = true
+}
+```
+
+The other commands use the default resource names. Replace them if you set `resource_group_name` or `name_prefix`.
+
+### Apply fails while importing the agent image
+
+The module imports the agent image from Docker Hub into the registry. Docker Hub limits anonymous pulls, so the import tries three times before it fails with `TOOMANYREQUESTS`. Run `tofu apply` again later.
+
+With `The Azure CLI is not signed in`, the import found no sign-in. On your machine, run `az login`. In a Scalr workspace, link an [Azure provider configuration](https://docs.scalr.io/docs/azure) that uses a client secret or OIDC, and enable **Export provider configuration as shell variables into the run pipeline** on it.
+
+### Apply fails with `MissingSubscriptionRegistration`
+
+The `Microsoft.App` resource provider is not registered in the subscription. The azurerm provider registers it with `resource_provider_registrations = "extended"`, as in the installation example, but a restricted service principal cannot. Register it yourself:
+
+```shell
+az provider register --namespace Microsoft.App
+```
+
+### Webhook fails with `401`
+
+The subscription key does not match the deployed one. If you call the webhook yourself, read the key with `tofu output -raw api_key`. To test the webhook:
+
+```shell
+curl -s -X POST "$(tofu output -raw webhook_url)" \
+  -H "Ocp-Apim-Subscription-Key: $(tofu output -raw api_key)" \
+  -H "Content-Type: application/json" -d '{}'
+```
+
+A successful request returns `200` with the job execution ID. Each request starts a new execution.
+
+### Job starts but the agent picks up no run
+
+The agent token or the Scalr URL is wrong, or the agent cannot reach Scalr. List the executions and read the agent log of one:
+
+```shell
+az containerapp job execution list \
+  --resource-group scalr-serverless-rg --name scalr-agent-agent -o table
+az containerapp job logs show \
+  --resource-group scalr-serverless-rg --name scalr-agent-agent \
+  --container scalr-agent --execution <execution-name>
+```
+
+Check `SCALR_URL` and `SCALR_AGENT_TOKEN` in the job's environment. An apply sets both from the Scalr agent pool.
+
+### Extra execution exits without a run
+
+Scalr retried a delivery after an execution had already started. The Container Apps Job start API has no idempotency key, so the module cannot deduplicate retries. This is expected. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, the extra agent finds its task taken and exits. Without it, the extra agent can take another queued task of the pool. See [Webhook delivery](#webhook-delivery).
+
+### Execution keeps running after its run ended
+
+Stop it by name:
+
+```shell
+az containerapp job stop \
+  --resource-group scalr-serverless-rg --name scalr-agent-agent \
+  --job-execution-name <execution-name>
+```
+
+`job_timeout` stops any execution after that many seconds.
+
+### First webhook call takes about 5 seconds
+
+API Management (Consumption) starts cold after an idle period. This is expected.
+
+### First run is slow with the cache enabled
+
+The agent downloads OpenTofu or Terraform and the providers into the empty Azure Files share. Later runs use the cache. See [Cache persistence](#cache-persistence).
+
+## Reference
+
+<!-- BEGIN_TF_DOCS -->
+### Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.10 |
+| azurerm | ~> 4.0 |
+
+### Modules
+
+| Name | Source | Version |
+| ---- | ------ | ------- |
+| resource_group | ./modules/resource-group | n/a |
+| networking | ./modules/networking | n/a |
+| storage | ./modules/storage | n/a |
+| registry | ./modules/registry | n/a |
+| agent_pool | ../modules/scalr/agent-pool | n/a |
+| webhook | ./modules/webhook | n/a |
+
+### Inputs
+
+| Name | Description | Default |
+| ---- | ----------- | ------- |
+| azure_location | Azure region | `"eastus"` |
+| resource_group_name | Resource group name | `"scalr-serverless-rg"` |
+| name_prefix | Prefix for all resource names. API Management, the registry, and the storage account need names that are unique across Azure | `"scalr-agent"` |
+| agent_pool_name | Scalr agent pool name | `"azure-serverless"` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. The registry must allow anonymous pulls | `"scalr/agent"` |
+| agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, the first apply of each day imports the image again. See the versioning policy in the README | `"latest"` |
+| container_cpu | CPU cores per job execution | `4` |
+| container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
+| job_timeout | Seconds a job execution can run before Container Apps stops it | `3600` |
+| agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
+| scalr_url | Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io` | `null` |
+| scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
+| scalr_agent_cache_access_tier | [Access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) of the agent cache share: `TransactionOptimized`, `Hot`, or `Cool` | `"TransactionOptimized"` |
+| scalr_agent_cache_quota_gb | Size limit of the agent cache share in GiB | `50` |
+
+### Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| agent_pool_id | Scalr agent pool ID |
+| agent_token | Scalr agent token |
+| webhook_url | API Management endpoint URL. The module registers it with the Scalr agent pool |
+| api_key | API Management subscription key for webhook authentication |
+| container_app_environment | Container Apps environment name |
+| container_app_job | Container Apps Job name |
+| resource_group_name | Azure resource group name |
+<!-- END_TF_DOCS -->

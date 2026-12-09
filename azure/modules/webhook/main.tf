@@ -40,23 +40,15 @@ resource "azurerm_api_management_api_policy" "webhook" {
   api_management_name = azurerm_api_management.this.name
   resource_group_name = var.resource_group_name
 
-  xml_content = <<-XML
-    <policies>
-      <inbound>
-        <base />
-        <send-request mode="new" response-variable-name="job-response" timeout="30" ignore-error="false">
-          <set-url>https://management.azure.com${azurerm_container_app_job.scalr_agent.id}/start?api-version=2024-03-01</set-url>
-          <set-method>POST</set-method>
-          <set-header name="Content-Type" exists-action="override">
-            <value>application/json</value>
-          </set-header>
-          <set-body>{}</set-body>
-          <authentication-managed-identity resource="https://management.azure.com/" />
-        </send-request>
-        <return-response response-variable-name="job-response" />
-      </inbound>
-    </policies>
-  XML
+  xml_content = local.policy_xml
+
+  lifecycle {
+    precondition {
+      # API Management (Consumption) rejects a larger policy document.
+      condition     = length(local.policy_xml) <= 16384
+      error_message = "The webhook policy exceeds the API Management limit of 16384 bytes. It embeds the agent container, so shorten the agent_environment values."
+    }
+  }
 }
 
 resource "azurerm_api_management_subscription" "webhook" {
@@ -80,24 +72,27 @@ resource "azurerm_container_app_environment" "this" {
   resource_group_name = var.resource_group_name
 
   infrastructure_subnet_id = var.subnet_id != "" ? var.subnet_id : null
+
+  lifecycle {
+    # Azure names the infrastructure resource group of an environment with a subnet and adds a
+    # Consumption workload profile. Without this, every plan tries to clear them, and clearing the
+    # resource group name replaces the environment.
+    ignore_changes = [infrastructure_resource_group_name, workload_profile]
+  }
 }
 
-resource "azurerm_container_app_environment_storage" "terraform_cache" {
-  count                        = var.storage_account_name != "" ? 1 : 0
+moved {
+  from = azurerm_container_app_environment_storage.terraform_cache
+  to   = azurerm_container_app_environment_storage.scalr_agent_cache
+}
+
+resource "azurerm_container_app_environment_storage" "scalr_agent_cache" {
+  count = var.storage_account_name != "" ? 1 : 0
+  # The storage keeps its old name: a new name replaces it.
   name                         = "terraform-cache"
   container_app_environment_id = azurerm_container_app_environment.this.id
   account_name                 = var.storage_account_name
-  share_name                   = var.terraform_cache_share_name
-  access_key                   = var.storage_account_key
-  access_mode                  = "ReadWrite"
-}
-
-resource "azurerm_container_app_environment_storage" "providers_cache" {
-  count                        = var.storage_account_name != "" ? 1 : 0
-  name                         = "providers-cache"
-  container_app_environment_id = azurerm_container_app_environment.this.id
-  account_name                 = var.storage_account_name
-  share_name                   = var.providers_cache_share_name
+  share_name                   = var.scalr_agent_cache_share_name
   access_key                   = var.storage_account_key
   access_mode                  = "ReadWrite"
 }
@@ -105,6 +100,7 @@ resource "azurerm_container_app_environment_storage" "providers_cache" {
 locals {
   use_file_cache = var.storage_account_name != ""
   use_registry   = var.registry_server != ""
+  cache_dir      = "/scalr-agent-cache"
 
   # var.agent_environment overrides these defaults; its validation keeps the token and single-run mode.
   agent_environment = merge(
@@ -115,11 +111,108 @@ locals {
       SCALR_AGENT_LOG_FORMAT = "json"
     },
     local.use_file_cache ? {
-      TF_PLUGIN_CACHE_DIR = "/terraform-cache"
-      TF_DATA_DIR         = "/providers-cache"
+      # The agent keeps software binaries and providers here, and points each run at them.
+      SCALR_AGENT_CACHE_DIR = local.cache_dir
     } : {},
     var.agent_environment,
   )
+
+  # The agent container, in the shape of the Container Apps job start API. The job template is
+  # built from it, and a job start with agent options from the webhook sends it as an override.
+  # The start API accepts no volume mounts. A container started with an override keeps the
+  # mounts of the job's container with the same name, so the cache mount is set there only.
+  agent_container = {
+    name  = "scalr-agent"
+    image = var.container_image
+    resources = {
+      cpu    = var.container_cpu
+      memory = "${var.container_memory_gb}Gi"
+    }
+    env = concat(
+      [{ name = "SCALR_AGENT_TOKEN", secretRef = "scalr-token" }],
+      [for name, value in local.agent_environment : { name = name, value = value }],
+    )
+  }
+
+  policy_xml = <<-XML
+    <policies>
+      <inbound>
+        <base />
+        <send-request mode="new" response-variable-name="job-response" timeout="10" ignore-error="false">
+          <set-url>https://management.azure.com${azurerm_container_app_job.scalr_agent.id}/start?api-version=2024-03-01</set-url>
+          <set-method>POST</set-method>
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
+          <set-body>@{
+            // Scalr sends agent options, such as SCALR_AGENT_DEDICATED_TASK_ID, with each webhook.
+            JObject options = null;
+            try {
+              options = context.Request.Body.As<JObject>(preserveContent: true)["agent_environment"] as JObject;
+            } catch {
+              return "{}";
+            }
+            if (options == null) {
+              return "{}";
+            }
+
+            var allowed = new JArray();
+            foreach (var option in options.Properties()) {
+              if (option.Value.Type != JTokenType.String) { continue; }
+              // Only options about the dedicated task. Any other option could point the agent,
+              // which holds the pool token, at another server or change how it trusts one.
+              if (!Regex.IsMatch(option.Name, @"^SCALR_AGENT_DEDICATED_[A-Z0-9_]+\z")) { continue; }
+              allowed.Add(new JObject(new JProperty("name", option.Name), new JProperty("value", (string)option.Value)));
+            }
+            if (allowed.Count == 0) {
+              return "{}";
+            }
+
+            // A start override replaces the image, resources and environment of the job's
+            // container, so it repeats them. The container keeps the job's volume mounts.
+            var container = JObject.Parse(Encoding.UTF8.GetString(Convert.FromBase64String("${base64encode(jsonencode(local.agent_container))}")));
+            var env = (JArray)container["env"];
+            foreach (JObject item in allowed) {
+              foreach (var existing in env.Where(e => (string)e["name"] == (string)item["name"]).ToList()) {
+                existing.Remove();
+              }
+              env.Add(item);
+            }
+            return new JObject(new JProperty("containers", new JArray(container))).ToString(Newtonsoft.Json.Formatting.None);
+          }</set-body>
+          <authentication-managed-identity resource="https://management.azure.com/" />
+        </send-request>
+        <return-response response-variable-name="job-response">
+          <set-header name="Scalr-Launcher-Type" exists-action="override">
+            <value>${local.launcher_type}</value>
+          </set-header>
+          <set-header name="Scalr-Launcher-Version" exists-action="override">
+            <value>${var.launcher_version}</value>
+          </set-header>
+        </return-response>
+      </inbound>
+    </policies>
+  XML
+  # Reported to Scalr in the Scalr-Launcher-Type response header: the service that runs the launcher.
+  launcher_type = "scalr-azure-api-management"
+}
+
+# Deletes the providers-cache storage of releases before 0.1.0 only after the job that mounts it
+# is replaced: Azure refuses to delete a mounted storage. Remove it once 0.1.0 is required.
+resource "azurerm_container_app_environment_storage" "providers_cache" {
+  count                        = 0
+  name                         = "providers-cache"
+  container_app_environment_id = azurerm_container_app_environment.this.id
+  account_name                 = var.storage_account_name
+  share_name                   = "providers-cache"
+  access_key                   = var.storage_account_key
+  access_mode                  = "ReadWrite"
+}
+
+# The cache volumes the job mounts. A change replaces the job: Azure refuses to delete a storage
+# that a job still mounts, and Terraform would delete it before it updates the job.
+resource "terraform_data" "scalr_agent_cache_mounts" {
+  input = local.use_file_cache ? ["scalr-agent-cache"] : []
 }
 
 resource "azurerm_container_app_job" "scalr_agent" {
@@ -134,6 +227,14 @@ resource "azurerm_container_app_job" "scalr_agent" {
   manual_trigger_config {
     parallelism              = 1
     replica_completion_count = 1
+  }
+
+  depends_on = [azurerm_container_app_environment_storage.providers_cache]
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.scalr_agent_cache_mounts]
+    # Azure sets the Consumption workload profile of the environment.
+    ignore_changes = [workload_profile_name]
   }
 
   dynamic "registry" {
@@ -160,37 +261,25 @@ resource "azurerm_container_app_job" "scalr_agent" {
 
   template {
     container {
-      name   = "scalr-agent"
-      image  = var.container_image
-      cpu    = var.container_cpu
-      memory = "${var.container_memory_gb}Gi"
-
-      env {
-        name        = "SCALR_AGENT_TOKEN"
-        secret_name = "scalr-token"
-      }
+      name   = local.agent_container.name
+      image  = local.agent_container.image
+      cpu    = local.agent_container.resources.cpu
+      memory = local.agent_container.resources.memory
 
       dynamic "env" {
-        for_each = local.agent_environment
+        for_each = local.agent_container.env
         content {
-          name  = env.key
-          value = env.value
+          name        = env.value.name
+          value       = try(env.value.value, null)
+          secret_name = try(env.value.secretRef, null)
         }
       }
 
       dynamic "volume_mounts" {
         for_each = local.use_file_cache ? [1] : []
         content {
-          name = "terraform-cache"
-          path = "/terraform-cache"
-        }
-      }
-
-      dynamic "volume_mounts" {
-        for_each = local.use_file_cache ? [1] : []
-        content {
-          name = "providers-cache"
-          path = "/providers-cache"
+          name = "scalr-agent-cache"
+          path = local.cache_dir
         }
       }
     }
@@ -198,17 +287,8 @@ resource "azurerm_container_app_job" "scalr_agent" {
     dynamic "volume" {
       for_each = local.use_file_cache ? [1] : []
       content {
-        name         = "terraform-cache"
-        storage_name = azurerm_container_app_environment_storage.terraform_cache[0].name
-        storage_type = "AzureFile"
-      }
-    }
-
-    dynamic "volume" {
-      for_each = local.use_file_cache ? [1] : []
-      content {
-        name         = "providers-cache"
-        storage_name = azurerm_container_app_environment_storage.providers_cache[0].name
+        name         = "scalr-agent-cache"
+        storage_name = azurerm_container_app_environment_storage.scalr_agent_cache[0].name
         storage_type = "AzureFile"
       }
     }

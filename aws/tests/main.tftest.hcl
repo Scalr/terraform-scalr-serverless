@@ -17,7 +17,7 @@ mock_provider "aws" {
 
 mock_provider "http" {}
 
-# The archive reads the handler from path.root, which is the module under test here.
+# The archive provider is mocked, so the handler file is not read.
 mock_provider "archive" {}
 
 variables {
@@ -29,16 +29,17 @@ variables {
   allow_all_ingress      = false
 
   # Inputs of the Lambda module runs.
-  function_name       = "scalr-agent"
-  cluster_name        = "scalr-agent-pool-cluster"
-  task_definition_arn = "arn:aws:ecs:us-east-1:123456789012:task-definition/scalr-agent-run:1"
-  security_group_id   = "sg-0123456789abcdef0"
-  subnet_ids          = ["subnet-a", "subnet-b"]
-  source_file         = "lambda_function.py"
-  handler             = "lambda_function.lambda_handler"
-  runtime             = "python3.13"
-  timeout             = 30
-  memory_size         = 128
+  function_name     = "scalr-agent"
+  cluster_name      = "scalr-agent-pool-cluster"
+  task_definition   = "scalr-agent-run"
+  container_name    = "scalr-agent-run"
+  security_group_id = "sg-0123456789abcdef0"
+  subnet_ids        = ["subnet-a", "subnet-b"]
+  source_file       = "lambda_function.py"
+  handler           = "lambda_function.lambda_handler"
+  runtime           = "python3.13"
+  timeout           = 30
+  memory_size       = 128
 }
 
 run "scalr_allowlist_is_parsed_into_cidrs" {
@@ -77,7 +78,7 @@ run "webhook_requires_api_key_and_scalr_ips" {
   }
 }
 
-run "allow_all_ingress_removes_ip_restriction" {
+run "allow_all_ingress_keeps_a_policy_that_allows_any_ip" {
   command = plan
 
   module {
@@ -89,8 +90,14 @@ run "allow_all_ingress_removes_ip_restriction" {
   }
 
   assert {
-    condition     = length(aws_api_gateway_rest_api_policy.scalr_ip_restriction) == 0
-    error_message = "allow_all_ingress must remove the IP restriction policy."
+    condition     = local.allowed_ips == tolist(["0.0.0.0/0"])
+    error_message = "allow_all_ingress must allow every IP address."
+  }
+
+  # A policy that is removed, not changed, does not reach the deployed stage.
+  assert {
+    condition     = length(aws_api_gateway_rest_api_policy.scalr_ip_restriction) == 1
+    error_message = "allow_all_ingress must keep the resource policy."
   }
 }
 
@@ -104,11 +111,12 @@ run "lambda_targets_the_agent_task" {
   assert {
     condition = aws_lambda_function.scalr_webhook.environment[0].variables == tomap({
       CLUSTER         = "scalr-agent-pool-cluster"
-      TASK_DEFINITION = "arn:aws:ecs:us-east-1:123456789012:task-definition/scalr-agent-run:1"
+      TASK_DEFINITION = "scalr-agent-run"
+      CONTAINER_NAME  = "scalr-agent-run"
       SECURITY_GROUP  = "sg-0123456789abcdef0"
       SUBNET_IDS      = "subnet-a,subnet-b"
     })
-    error_message = "The Lambda function must receive the agent cluster, task definition, and network."
+    error_message = "The Lambda function must receive the agent cluster, task definition, container name, and network."
   }
 
   assert {
@@ -129,4 +137,78 @@ run "lambda_rejects_runtimes_before_python_3_11" {
   }
 
   expect_failures = [var.runtime]
+}
+
+run "cache_bills_provisioned_throughput_only_in_provisioned_mode" {
+  command = plan
+
+  module {
+    source = "./modules/efs"
+  }
+
+  variables {
+    name                   = "scalr-agent"
+    vpc_id                 = "vpc-0123456789abcdef0"
+    vpc_cidr               = "10.0.0.0/16"
+    throughput_mode        = "elastic"
+    provisioned_throughput = 100
+  }
+
+  assert {
+    condition     = aws_efs_file_system.cache.provisioned_throughput_in_mibps == null
+    error_message = "The elastic mode must not provision throughput."
+  }
+}
+
+run "cache_provisioned_mode_requires_throughput" {
+  command = plan
+
+  module {
+    source = "./modules/efs"
+  }
+
+  variables {
+    name            = "scalr-agent"
+    vpc_id          = "vpc-0123456789abcdef0"
+    vpc_cidr        = "10.0.0.0/16"
+    throughput_mode = "provisioned"
+  }
+
+  expect_failures = [aws_efs_file_system.cache]
+}
+
+run "webhook_rejects_empty_scalr_allowlist" {
+  command = plan
+
+  module {
+    source = "./modules/api-gateway"
+  }
+
+  variables {
+    additional_allowed_ips = []
+  }
+
+  expect_failures = [aws_api_gateway_deployment.deployment]
+}
+
+run "webhook_permission_follows_the_stage" {
+  command = plan
+
+  module {
+    source = "./modules/api-gateway"
+  }
+
+  variables {
+    environment = "staging"
+  }
+
+  assert {
+    condition     = aws_api_gateway_stage.prod.stage_name == "staging"
+    error_message = "The stage must use the environment name."
+  }
+
+  assert {
+    condition     = endswith(aws_lambda_permission.api_gateway.source_arn, "/staging/POST/trigger")
+    error_message = "The Lambda permission must allow the deployed stage."
+  }
 }

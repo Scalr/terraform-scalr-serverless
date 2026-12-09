@@ -1,4 +1,6 @@
 terraform {
+  required_version = ">= 1.10"
+
   required_providers {
     aws = {
       source = "hashicorp/aws"
@@ -17,10 +19,6 @@ terraform {
       version = "~> 2.0"
     }
   }
-}
-
-provider "aws" {
-  region = var.aws_region
 }
 
 data "aws_availability_zones" "available" {
@@ -52,34 +50,45 @@ module "networking" {
   public_subnet_cidrs = ["10.0.1.0/24", "10.0.2.0/24"]
 }
 
+moved {
+  from = module.efs
+  to   = module.efs[0]
+}
+
 module "efs" {
+  count  = var.scalr_agent_cache_enabled ? 1 : 0
   source = "./modules/efs"
 
-  name       = "${var.vpc_name}-cache"
-  vpc_id     = module.networking.vpc_id
-  vpc_cidr   = "10.0.0.0/16"
-  subnet_ids = module.networking.public_subnet_ids
+  name                   = var.vpc_name
+  vpc_id                 = module.networking.vpc_id
+  vpc_cidr               = "10.0.0.0/16"
+  subnet_ids             = module.networking.public_subnet_ids
+  throughput_mode        = var.scalr_agent_cache_throughput_mode
+  provisioned_throughput = var.scalr_agent_cache_provisioned_throughput
 }
 
 module "lambda" {
   source = "./modules/lambda"
 
-  subnet_ids          = module.networking.public_subnet_ids
-  cluster_name        = module.ecs.cluster_name
-  task_definition_arn = module.ecs.task_definition_arn
-  security_group_id   = module.ecs.security_group_id
-  function_name       = var.lambda_function_name
-  handler             = var.lambda_handler
-  memory_size         = var.lambda_memory_size
-  runtime             = var.lambda_runtime
-  source_file         = "${path.module}/lambda_function.py"
-  timeout             = var.lambda_timeout
+  subnet_ids        = module.networking.public_subnet_ids
+  cluster_name      = module.ecs.cluster_name
+  task_definition   = var.ecs_task_name
+  container_name    = module.ecs.container_name
+  security_group_id = module.ecs.security_group_id
+  function_name     = var.lambda_function_name
+  handler           = var.lambda_handler
+  memory_size       = var.lambda_memory_size
+  runtime           = var.lambda_runtime
+  source_file       = "${path.module}/lambda_function.py"
+  timeout           = var.lambda_timeout
 }
 
 module "agent_pool" {
-  source = "../modules/scalr/agent-pool"
+  source    = "../modules/scalr/agent-pool"
+  scalr_url = var.scalr_url
 
-  webhook_url = module.api_gateway.url
+  agent_pool_name = var.agent_pool_name
+  webhook_url     = module.api_gateway.url
   webhook_headers = [
     {
       name      = "x-api-key"
@@ -100,7 +109,7 @@ module "ecs" {
   allow_all_ingress = var.allow_all_ingress
   limit_cpu         = var.ecs_limit_cpu
   limit_memory      = var.ecs_limit_memory
-  image             = var.ecs_image
+  image             = "${var.agent_image_registry}:${var.agent_image_tag}"
   cluster_name      = var.ecs_cluster_name
   task_name         = var.ecs_task_name
   scalr_url         = module.agent_pool.scalr_url
@@ -111,7 +120,6 @@ module "ecs" {
   task_stop_timeout   = var.ecs_task_stop_timeout
 
   # EFS configuration for persistent cache
-  efs_file_system_id              = module.efs.file_system_id
-  terraform_cache_access_point_id = module.efs.terraform_cache_access_point_id
-  providers_cache_access_point_id = module.efs.providers_cache_access_point_id
+  efs_file_system_id                = one(module.efs[*].file_system_id)
+  scalr_agent_cache_access_point_id = one(module.efs[*].scalr_agent_cache_access_point_id)
 }

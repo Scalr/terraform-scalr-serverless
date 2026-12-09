@@ -8,8 +8,13 @@ variable "cluster_name" {
   type        = string
 }
 
-variable "task_definition_arn" {
-  description = "ARN of the ECS task definition"
+variable "task_definition" {
+  description = "Family of the agent task definition. ECS runs its latest active revision"
+  type        = string
+}
+
+variable "container_name" {
+  description = "Name of the agent container in the ECS task definition"
   type        = string
 }
 
@@ -25,7 +30,7 @@ variable "function_name" {
 
 variable "source_file" {
   type        = string
-  description = "Source file to of the function"
+  description = "Path to the handler source file of the function"
 }
 
 variable "handler" {

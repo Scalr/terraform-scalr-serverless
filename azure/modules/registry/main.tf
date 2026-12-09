@@ -1,6 +1,8 @@
 locals {
-  # e.g. "docker.io/scalr/agent:latest" → "scalr/agent:latest"
-  image_ref = replace(var.source_image, "docker.io/", "")
+  # The image keeps its path without the registry host: "docker.io/scalr/agent:latest" becomes
+  # "scalr/agent:latest".
+  image_ref       = regex("^[^/]+/(.+)$", var.source_image)[0]
+  subscription_id = split("/", azurerm_container_registry.this.id)[2]
 }
 
 resource "azurerm_container_registry" "this" {
@@ -23,12 +25,68 @@ resource "azurerm_container_registry" "this" {
 
 # Import the image from Docker Hub into ACR so ACI pulls within Azure's network.
 resource "terraform_data" "import_image" {
+  # A change of refresh_key, such as a new day, imports the image again, so a moving tag such as
+  # latest is refreshed.
   triggers_replace = [
     azurerm_container_registry.this.login_server,
     var.source_image,
+    var.refresh_key,
   ]
 
   provisioner "local-exec" {
-    command = "az acr import --name ${azurerm_container_registry.this.name} --source ${var.source_image} --image ${local.image_ref} --force"
+    # The Azure CLI ignores the ARM_* variables of the azurerm provider. With a service principal
+    # in them, such as in a Scalr remote run, the script signs the CLI in with it, in a temporary
+    # configuration directory. Otherwise it uses the existing `az login`.
+    # The credential goes to az as a file (@path), so it does not show in the process list. The
+    # temporary directory also holds the session that az stores, and the script removes it on exit.
+    # The import pulls anonymously from shared Azure addresses, so Docker Hub may throttle it.
+    interpreter = ["/bin/sh", "-c"]
+    environment = {
+      SUBSCRIPTION_ID = local.subscription_id
+      REGISTRY_NAME   = azurerm_container_registry.this.name
+      SOURCE_IMAGE    = var.source_image
+      IMAGE_REF       = local.image_ref
+    }
+    command = <<-EOT
+      set -u
+      if [ -n "$${ARM_CLIENT_ID:-}" ] && [ -n "$${ARM_TENANT_ID:-}" ]; then
+        credential_flag=""
+        if [ -n "$${ARM_CLIENT_SECRET:-}" ]; then
+          credential_flag="--password"
+          credential="$ARM_CLIENT_SECRET"
+        elif [ -n "$${ARM_OIDC_TOKEN:-}" ]; then
+          credential_flag="--federated-token"
+          credential="$ARM_OIDC_TOKEN"
+        elif [ -n "$${ARM_OIDC_TOKEN_FILE_PATH:-}" ]; then
+          credential_flag="--federated-token"
+          credential=$(cat "$ARM_OIDC_TOKEN_FILE_PATH") || exit 1
+        fi
+        if [ -n "$credential_flag" ]; then
+          umask 077
+          AZURE_CONFIG_DIR=$(mktemp -d) || exit 1
+          export AZURE_CONFIG_DIR
+          trap 'rm -rf "$AZURE_CONFIG_DIR"' EXIT
+          trap 'exit 1' HUP INT TERM
+          printf '%s' "$credential" > "$AZURE_CONFIG_DIR/credential" || exit 1
+          unset credential
+          az login --service-principal --username "$ARM_CLIENT_ID" "$credential_flag" "@$AZURE_CONFIG_DIR/credential" \
+            --tenant "$ARM_TENANT_ID" --allow-no-subscriptions --output none || exit 1
+          rm -f "$AZURE_CONFIG_DIR/credential"
+        fi
+      fi
+      if ! az account show --output none >/dev/null 2>&1; then
+        echo "The Azure CLI is not signed in, so the agent image cannot be imported." >&2
+        echo "On your machine, run 'az login'. In a Scalr workspace, enable 'Export provider configuration as shell variables into the run pipeline' on the Azure provider configuration." >&2
+        echo "See https://github.com/Scalr/terraform-scalr-serverless/blob/main/azure/README.md#apply-fails-while-importing-the-agent-image" >&2
+        exit 1
+      fi
+      for attempt in 1 2 3; do
+        az acr import --subscription "$SUBSCRIPTION_ID" --name "$REGISTRY_NAME" \
+          --source "$SOURCE_IMAGE" --image "$IMAGE_REF" --force && exit 0
+        echo "Image import attempt $attempt failed" >&2
+        [ "$attempt" -lt 3 ] && sleep 30
+      done
+      exit 1
+    EOT
   }
 }

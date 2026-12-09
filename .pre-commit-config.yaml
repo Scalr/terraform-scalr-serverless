@@ -43,6 +43,12 @@ repos:
         entry: sh -c 'if command -v tofu >/dev/null; then tofu fmt "$@"; else terraform fmt "$@"; fi' --
         language: system
         files: \.(tf|tfvars)$
+      - id: terraform-docs
+        name: terraform-docs
+        entry: sh -c 'set -e; for root in aws azure; do terraform-docs -c .terraform-docs.yml "$root"; done'
+        language: system
+        files: ^((aws|azure)/[^/]+\.tf|(aws|azure)/README\.md|\.terraform-docs\.yml)$
+        pass_filenames: false
       - id: lychee
         name: lychee (offline)
         entry: lychee --offline --include-fragments

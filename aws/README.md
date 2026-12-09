@@ -4,9 +4,24 @@ Deploys a Scalr serverless agent pool on AWS. Each Terraform or OpenTofu run exe
 
 Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serverless-agents-pools).
 
-## Architecture
+## Contents
 
-Solid arrows show how a webhook starts an agent and how the agent accesses its cache. The dotted arrow shows the agent's separate connection back to Scalr during the run.
+- [Architecture](#architecture)
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+- [Agent configuration](#agent-configuration)
+- [Cache persistence](#cache-persistence)
+- [Security](#security)
+- [Cost estimate](#cost-estimate)
+- [Troubleshooting](#troubleshooting)
+- [Reference](#reference)
+  - [Requirements](#requirements)
+  - [Providers](#providers)
+  - [Modules](#modules)
+  - [Inputs](#inputs)
+  - [Outputs](#outputs)
+
+## Architecture
 
 ```mermaid
 ---
@@ -18,74 +33,109 @@ config:
 ---
 flowchart LR
     accTitle: AWS serverless agent pool request flow
-    accDescr: Scalr sends a webhook to API Gateway. API Gateway checks the API key and, by default, the source IP, then invokes Lambda. Lambda calls ECS RunTask to start a single-run Fargate task. The agent mounts the EFS cache and connects back to Scalr to execute the run.
-    scalr[Scalr] -- "webhook" --> apigw[API Gateway<br/>authenticates webhook]
-    apigw --> lambda[Lambda<br/>starts task]
-    lambda --> ecs[ECS Fargate<br/>runs Scalr agent]
-    ecs -- "mounts" --> efs[(EFS<br/>stores downloads)]
-    ecs -. "connects back" .-> scalr
+    accDescr: Scalr sends a webhook to API Gateway. API Gateway checks the API key and, by default, the source IP, then invokes Lambda. Lambda calls ECS RunTask to start a single-run Fargate task. With the cache enabled, the agent mounts the EFS cache. The agent connects back to Scalr to execute the run.
+    scalr[Scalr] -- "sends webhook<br/>for a queued run" --> apigw[API Gateway]
+    apigw -- "authenticates webhook" --> lambda[Lambda]
+    lambda -- "starts agent container" --> ecs[ECS Fargate]
+    ecs -- "mounts, if enabled" --> efs[(Optional EFS cache)]
+    ecs -. "agent connects back,<br/>executes one run" .-> scalr
 ```
 
-API Gateway authenticates each webhook using the API key in the `x-api-key` header and, by default, checks that the source IP is on the Scalr allowlist. It then invokes Lambda, which calls ECS `RunTask` to start a Fargate task with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`). The agent connects to Scalr, executes the run, and exits. The EFS file system keeps providers and modules between runs, so later runs skip those downloads.
+API Gateway authenticates each webhook using the API key in the `x-api-key` header and, by default, checks that the source IP is on the Scalr allowlist. It then invokes Lambda, which calls ECS `RunTask` to start a Fargate task with the Scalr agent in single-run mode (`SCALR_AGENT_SINGLE=true`). The task starts in 10 to 20 seconds. The run executes in the Fargate task, so the 15-minute Lambda limit does not apply to it. The agent connects to Scalr, executes the run, and exits. With the cache enabled, the agent keeps its cache on EFS. See [Cache persistence](#cache-persistence).
 
-### Webhook delivery and idempotency
+### Webhook delivery
 
-Scalr delivers each webhook at least once, with the agent task ID in the `Idempotency-Key` header. It retries a delivery that times out, fails to connect, or returns a non-`2xx` status, up to 3 attempts in total. See the [webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries). An endpoint that does not deduplicate on that header can start an extra agent container for every retry.
+Scalr delivers each webhook at least once, with the agent task ID in the `Idempotency-Key` header, or `<agent-task-id>-<attempt>` for a requeued task, and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Lambda function passes a hash of that key to ECS `RunTask` as `clientToken`, so a retry starts no second Fargate task. ECS keeps the token for 24 hours or until one hour after the task stops, whichever comes first ([ECS idempotency](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_Idempotency.html)). A retry after that starts another task. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that task finds its run taken and exits. It returns `202` with the `taskArn`, `400` without the header, and `502` when ECS cannot launch the task.
 
-The Lambda function passes the SHA-256 hash of `Idempotency-Key` to ECS `RunTask` as `clientToken`. ECS remembers a client token for up to 24 hours per cluster and returns the original task for repeated calls, so one key starts at most one Fargate task. The function follows the handler in the [manual setup guide](https://docs.scalr.io/docs/serverless-aws-fargate).
+Each response reports the function version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-aws-lambda`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
-The function returns:
+### Task tags
 
-| Status | Meaning |
+The function sets `startedBy` on each Fargate task to the run ID. To find the task of a run:
+
+```shell
+aws ecs list-tasks --cluster <cluster> --started-by <run-id>
+```
+
+The function also tags the task with values from the webhook payload:
+
+| Tag | Value |
 |---|---|
-| `202` | ECS accepted the launch, or a task for this key already exists. The body has the `taskArn` |
-| `400` | The request has no `Idempotency-Key` header. The function starts no task |
-| `502` | The ECS `RunTask` request failed, or ECS could not launch the task. Scalr retries |
+| `scalr.io/run-id` | Run ID |
+| `scalr.io/agent.task-id` | Agent task ID |
+| `scalr.io/workspace-id` | Workspace ID |
+| `scalr.io/environment-id` | Environment ID |
+| `scalr.io/action` | Task type, such as `plan` or `apply` |
 
-ECS also remembers a launch failure for the client token. A retry with the same `Idempotency-Key` returns the same `502` without a new launch attempt.
+To split Fargate costs by workspace in Cost Explorer, activate the tags as cost allocation tags.
 
 ## Prerequisites
 
-- Terraform 1.0 or later, or OpenTofu.
 - The AWS CLI, authenticated to an account where you can create VPC, API Gateway, Lambda, ECS, EFS, IAM, and Secrets Manager resources.
-- A Scalr account and an API token. The Scalr provider reads them from the `SCALR_HOSTNAME` and `SCALR_TOKEN` environment variables.
+- A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 
-## Quick start
+For the Terraform and provider versions, see [Requirements](#requirements).
 
-Every variable has a default. Create `terraform.tfvars` only to override one, then apply:
+## Installation
 
-```bash
-cd aws
-tofu init
-tofu apply
+Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
+
+```hcl
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.76"
+    }
+    scalr = {
+      source  = "scalr/scalr"
+      version = "~> 3.8"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1" # AWS region
+}
+
+module "scalr_serverless_agent_pool" {
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
+
+  agent_pool_name  = "aws-serverless" # Scalr pool name
+  ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
+  ecs_limit_memory = 8192             # Memory per run, MB
+
+  # For production, choose an agent version, such as "x.y.z", and upgrade it after reading the
+  # changelog: https://docs.scalr.io/docs/changelog. A new release can include breaking changes.
+  agent_image_tag = "latest"
+
+  agent_environment = { # Extra agent options
+    # SCALR_AGENT_DEBUG = "true"
+  }
+
+  # A persistent cache lets later runs skip the binary and provider downloads.
+  # Workspaces of the pool must share one security perimeter, since the cache is shared between them.
+  # scalr_agent_cache_enabled = true
+}
 ```
 
-The apply creates the AWS resources and the Scalr agent pool, and registers the webhook endpoint with Scalr.
+To apply on your machine, sign in with the AWS CLI, for example with `aws sso login`, and set `AWS_PROFILE`.
 
-## Configuration
+To apply in a Scalr workspace, link to the workspace:
 
-| Variable | Description | Default |
-|---|---|---|
-| `aws_region` | AWS region | `us-east-1` |
-| `allow_all_ingress` | Accept webhooks from any IP address instead of the Scalr IP allowlist. Use only for testing | `false` |
-| `vpc_name` | VPC name prefix | `scalr-agent` |
-| `ecs_cluster_name` | ECS cluster name | `scalr-agent-pool-cluster` |
-| `ecs_image` | Container image | `scalr/agent:latest` |
-| `ecs_limit_cpu` | ECS task CPU units (1024 = 1 vCPU) | `4096` |
-| `ecs_limit_memory` | ECS task memory (MB). With 4 vCPU, Fargate accepts 8192 to 30720 | `8192` |
-| `ecs_task_stop_timeout` | Seconds ECS waits for the agent to stop before it kills the container | `120` |
-| `lambda_timeout` | Lambda timeout (seconds) | `30` |
-| `lambda_memory_size` | Lambda memory (MB) | `128` |
-| `lambda_runtime` | Lambda Python runtime. The handler requires `python3.11` or later | `python3.13` |
-| `agent_environment` | Extra environment variables for the agent container. See [Agent configuration](#agent-configuration) | `{}` |
+- An [AWS provider configuration](https://docs.scalr.io/docs/aws).
+- A [Scalr provider configuration](https://docs.scalr.io/docs/scalr) with a token that has the `agent-pools:create`, `agent-pools:read`, `agent-pools:update`, and `agent-pools:delete` permissions at the account scope. The module creates an account agent pool and its token, which the workspace's own token cannot do.
 
-### Agent configuration
+The apply creates the AWS resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. The provider's `region` selects the AWS region. For a second deployment in the same AWS account, set unique `ecs_cluster_name`, `ecs_task_name`, `lambda_function_name`, and `vpc_name`. Scalr agent pool names are unique in a Scalr account, so also set a unique `agent_pool_name`. A complete configuration is in [examples/aws](../examples/aws/main.tf).
+
+To upgrade a deployment, see [Upgrade](../README.md#upgrade).
+
+## Agent configuration
 
 Set [agent configuration options](https://docs.scalr.io/docs/configuration) with `agent_environment`. Each entry becomes an environment variable of the agent container:
 
 ```hcl
 agent_environment = {
-  SCALR_AGENT_NAME  = "serverless-agent"
   SCALR_AGENT_DEBUG = "true"
 }
 ```
@@ -94,102 +144,206 @@ An entry overrides the module's value for the same name, such as `SCALR_AGENT_LO
 
 The values are stored in plain text in the ECS task definition. Do not put secrets in `agent_environment`.
 
-## Outputs
+### Agent image
 
-| Output | Description |
-|---|---|
-| `webhook_url` | API Gateway endpoint URL |
-| `api_key` | API key for webhook authentication (sensitive) |
-| `agent_pool_id` | Scalr agent pool ID |
-| `agent_token` | Scalr agent token (sensitive) |
-| `scalr_allowed_ips` | Scalr IP addresses that the API Gateway policy allows |
+The agent runs `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub. Fargate pulls the image when each task starts, so with `latest`, each run gets the newest agent.
 
-## What gets created
+For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
 
-| Resource | Purpose |
-|---|---|
-| VPC and subnets | Network for the ECS tasks |
-| API Gateway (REST API) | Webhook endpoint with API key authentication and IP restriction. HTTP APIs (API Gateway v2) do not support resource policies, API keys, or usage plans, so the module uses a REST API |
-| Lambda function | Starts one ECS task per webhook delivery |
-| ECS cluster and task definition | Run the Scalr agent container on Fargate |
-| Secrets Manager secret | Holds the Scalr agent token. The task definition injects it as `SCALR_AGENT_TOKEN` |
-| EFS file system and access points | Persistent Terraform provider and module cache |
-| Security groups | Network access control for ECS and EFS |
+## Cache persistence
+
+Each run starts in a fresh container, so by default the agent downloads OpenTofu or Terraform and the providers on every run. A persistent cache keeps them between runs.
+
+With `scalr_agent_cache_enabled = true`, the module adds an EFS file system and mounts it at `/scalr-agent-cache` in every agent container (`SCALR_AGENT_CACHE_DIR`). The agent keeps the software binaries and the [provider cache](https://docs.scalr.io/docs/providers-cache) there. To cache modules as well, turn on the [module cache](https://docs.scalr.io/docs/modules-cache):
+
+```hcl
+scalr_agent_cache_enabled = true
+
+agent_environment = {
+  SCALR_AGENT_MODULE_CACHE_ENABLED = "true"
+}
+```
+
+Benefits:
+
+- Faster runs: later runs skip the downloads.
+- Less network traffic, and runs keep working with cached versions during a registry outage.
+
+Drawbacks:
+
+- All runs of the pool share the cache, including the binaries that later runs execute. A run in one workspace can change what runs in other workspaces execute. Enable the cache only for a pool whose workspaces share one security perimeter, and use a separate pool for workspaces that must stay isolated.
+- The file system adds cost. See [Cost estimate](#cost-estimate).
+- All runs share the throughput of the file system, so many concurrent runs can slow each other down.
+
+The `scalr_agent_cache_throughput_mode` variable sets the EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes). The default `elastic` mode scales with the runs and bills for the data they read and write. The `provisioned` mode bills for a fixed throughput every hour, even with no runs.
 
 ## Security
 
-- **API key authentication**: every webhook request needs the `x-api-key` header.
-- **Idempotent delivery**: repeated deliveries with the same `Idempotency-Key` start one task (ECS `clientToken`).
-- **IP restriction**: an API Gateway resource policy accepts requests only from the Scalr IP addresses listed at `scalr.io/.well-known/allowlist.txt`. Set `allow_all_ingress = true` to disable the restriction for testing.
-- **Token storage**: the Scalr agent token lives in AWS Secrets Manager. The task definition references it with `valueFrom`, so the token does not appear in the task definition as plain text.
-- **VPC isolation**: ECS tasks run in dedicated subnets with security groups.
-- **EFS encryption**: EFS encrypts data at rest.
+- **Webhook**: API Gateway accepts a request only with the API key and from a [Scalr IP address](https://scalr.io/.well-known/allowlist.txt). `allow_all_ingress = true` drops the IP check and also allows inbound traffic to the agent tasks, so use it only for testing.
+- **Agent token**: stored in Secrets Manager. Values in `agent_environment` are plain text in the task definition, so do not put secrets there.
+- **Network**: agent tasks run in public subnets with a public IP address and unrestricted outbound traffic.
+- **Cache**: when enabled, all runs of the pool share it. See [Cache persistence](#cache-persistence).
 
 ## Cost estimate
 
-Estimated monthly cost for 1,000 to 2,000 runs per month:
+Most of the cost comes from these resources. The others, such as API Gateway, Lambda, and Secrets Manager, add little.
 
-| Resource | Cost |
-|---|---|
-| API Gateway | About $1 |
-| Lambda | Under $1 |
-| ECS Fargate | Billed per vCPU-second and GB-second while tasks run |
-| EFS | Billed per GB stored |
-| **Total** | **$5 to $20**, depending on run duration |
+| Resource | Billed | Pricing |
+|---|---|---|
+| ECS Fargate | Per vCPU and GB of memory, by the second, while runs execute | [Fargate](https://aws.amazon.com/fargate/pricing/) |
+| EFS, with `scalr_agent_cache_enabled = true` | Per GB stored, and per GB read and written in the default `elastic` mode. The `provisioned` mode bills every hour instead, even with no runs | [EFS](https://aws.amazon.com/efs/pricing/) |
+
+With no runs, the deployment costs under a dollar a month. An enabled cache adds the EFS charges of the table above.
 
 ## Troubleshooting
 
-### Test the webhook manually
+This section lists common issues and how to fix them.
 
-```bash
-WEBHOOK_URL=$(tofu output -raw webhook_url)
-API_KEY=$(tofu output -raw api_key)
-curl -s -X POST "$WEBHOOK_URL" \
-  -H "x-api-key: $API_KEY" \
+If your problem is not listed, or you are not sure what went wrong, [open an issue](https://github.com/Scalr/terraform-scalr-serverless/issues). Questions are welcome too. Include the module version, the error, and the webhook response from the delivery in Scalr, and remove secrets such as the API key.
+
+Some entries run `tofu output`. These commands need the module outputs in your configuration:
+
+```hcl
+output "webhook_url" {
+  value = module.scalr_serverless_agent_pool.webhook_url
+}
+
+output "api_key" {
+  value     = module.scalr_serverless_agent_pool.api_key
+  sensitive = true
+}
+```
+
+The other commands use the default resource names. Replace them if you set `ecs_cluster_name` or `lambda_function_name`.
+
+### Webhook fails with `403`
+
+API Gateway rejects a request with a wrong API key or from an IP address outside the Scalr allowlist.
+
+- If you call the webhook yourself, read the deployed key with `tofu output -raw api_key`.
+- Compare the source IP with the allowlist:
+
+  ```shell
+  curl -s https://scalr.io/.well-known/allowlist.txt
+  ```
+
+- For testing only, set `allow_all_ingress = true` to accept any IP address.
+
+### Webhook fails with `502`
+
+ECS rejected the task launch. Find the Lambda records of the delivery by the agent task ID, which Scalr sends in the `Idempotency-Key` header:
+
+```shell
+aws logs filter-log-events --log-group-name /aws/lambda/scalr-agent \
+  --filter-pattern '{ $.idempotency_key = "<agent-task-id>*" }'
+```
+
+- `ECS could not launch the task`: the `reason` in the logged `failures` list says why, for example a missing image or no Fargate capacity.
+- `ConflictException`: a retry reused the client token with different launch parameters, for example after an apply changed the subnets or the security group. Scalr retries with the same key, so avoid applying while runs are queued.
+
+### Webhook returns `202` but no new task starts
+
+ECS already started a task for this `Idempotency-Key`, and still keeps its token: for 24 hours, or until one hour after the task stopped, whichever comes first. This is expected: Scalr retries reuse the key, and the module starts one task per key. To start a task by hand, send a new key:
+
+```shell
+curl -s -X POST "$(tofu output -raw webhook_url)" \
+  -H "x-api-key: $(tofu output -raw api_key)" \
   -H "Idempotency-Key: manual-$(date +%s)" \
   -H "Content-Type: application/json" \
   -d '{}'
 ```
 
-A successful request returns `202` with the ECS task ARN. Send the request twice with the same `Idempotency-Key`. The second call returns the same task ARN and does not start a second task.
+A successful request returns `202` with the ECS task ARN.
 
-### Check ECS task status
+### Task stops before the agent runs
 
-```bash
-aws ecs list-tasks --cluster scalr-agent-pool-cluster --desired-status RUNNING
-aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn>
+The image cannot be pulled, or the task exceeds its CPU or memory limits. Read the stop reason of recent tasks:
+
+```shell
+aws ecs list-tasks --cluster scalr-agent-pool-cluster --desired-status STOPPED
+aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn> \
+  --query 'tasks[].{task: stoppedReason, containers: containers[].reason}'
 ```
 
-### View ECS task logs
+Check that `agent_image_registry` with the `agent_image_tag` tag exists, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. The agent logs are in CloudWatch:
 
-```bash
+```shell
 aws logs filter-log-events --log-group-name /ecs/scalr-agent-pool-cluster
 ```
 
-### Check Lambda invocations
+### Agent exits right after it starts
 
-The function writes JSON logs. Each record of a webhook delivery has the `idempotency_key` field, so you can find the records for one Scalr agent task:
+The agent log says `already taken, canceled or finished`. The run was canceled, or another agent took the task, before this container connected. This is expected, and the container stops instead of waiting idle.
 
-```bash
-aws logs filter-log-events --log-group-name /aws/lambda/scalr-agent \
-  --filter-pattern '{ $.idempotency_key = "<agent-task-id>" }'
-```
+### First run is slow with the cache enabled
 
-### View Scalr IP allowlist
+The agent downloads OpenTofu or Terraform and the providers into the empty EFS cache. Later runs use the cache. See [Cache persistence](#cache-persistence).
 
-```bash
-curl -s https://scalr.io/.well-known/allowlist.txt
-```
+## Reference
 
-### Common issues
+<!-- BEGIN_TF_DOCS -->
+### Requirements
 
-| Symptom | Cause | Fix |
-|---|---|---|
-| `403` on the webhook | The source IP is not in the Scalr allowlist | Compare the source IP with the allowlist. For testing, set `allow_all_ingress = true` |
-| `403` with a valid API key | The key does not match the deployed one | Read the key again: `tofu output -raw api_key` |
-| Lambda timeout | The ECS `RunTask` call took longer than `lambda_timeout` | Increase `lambda_timeout` |
-| Webhook returns `202` but no new task starts | A task for this `Idempotency-Key` started within the last 24 hours | Expected. Send a new key to start another task |
-| `ECS could not launch the task` in Lambda logs | ECS rejected the launch | Read the `reason` in the logged `failures` list |
-| `ConflictException` in Lambda logs | A retry reused a client token with different launch parameters, for example after a new task definition revision | Keep launch settings stable while Scalr retries. The webhook returns `502` |
-| ECS task fails to start | Image pull error or resource limits | Check the CloudWatch logs and verify that the image exists |
-| Slow first run | The agent downloads providers into the empty EFS cache | Expected. Later runs use the cached providers |
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.10 |
+| archive | ~> 2.0 |
+| aws | ~> 5.76 |
+| http | ~> 3.0 |
+
+### Providers
+
+| Name | Version |
+| ---- | ------- |
+| aws | ~> 5.76 |
+
+### Modules
+
+| Name | Source | Version |
+| ---- | ------ | ------- |
+| scalr_ips | ../modules/common/scalr-ips | n/a |
+| api_gateway | ./modules/api-gateway | n/a |
+| networking | ./modules/networking | n/a |
+| efs | ./modules/efs | n/a |
+| lambda | ./modules/lambda | n/a |
+| agent_pool | ../modules/scalr/agent-pool | n/a |
+| ecs | ./modules/ecs | n/a |
+
+### Inputs
+
+| Name | Description | Default |
+| ---- | ----------- | ------- |
+| api_gateway_name | API Gateway REST API name | `"scalr-agent-pool-api"` |
+| api_gateway_environment | API Gateway stage name | `"prod"` |
+| agent_pool_name | Scalr agent pool name | `"webhook-agent-pool"` |
+| allow_all_ingress | Accept webhooks from any IP address instead of the Scalr IP allowlist. Use only for testing | `false` |
+| ecs_security_group_name | Security group name of the ECS tasks | `"scalr-agent-ecs-tasks"` |
+| ecs_cluster_name | ECS cluster name | `"scalr-agent-pool-cluster"` |
+| ecs_task_name | ECS task definition family and agent container name | `"scalr-agent-run"` |
+| ecs_limit_cpu | ECS task CPU units (1024 = 1 vCPU) | `4096` |
+| ecs_limit_memory | ECS task memory (MB). With 4 vCPU, Fargate accepts 8192 to 30720 | `8192` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag` | `"scalr/agent"` |
+| agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, each task pulls the newest agent. See the versioning policy in the README | `"latest"` |
+| lambda_function_name | Lambda function name. Its IAM role and policy names start with it | `"scalr-agent"` |
+| lambda_handler | Lambda handler | `"lambda_function.lambda_handler"` |
+| lambda_runtime | Lambda Python runtime. The handler requires `python3.11` or later | `"python3.13"` |
+| lambda_timeout | Lambda timeout (seconds) | `30` |
+| lambda_memory_size | Lambda memory (MB) | `128` |
+| vpc_name | VPC name. The network and cache resource names start with it | `"scalr-agent"` |
+| ecs_task_stop_timeout | Seconds ECS waits for the agent to stop before it kills the container | `120` |
+| agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
+| scalr_url | Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io` | `null` |
+| scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
+| scalr_agent_cache_throughput_mode | EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes) of the agent cache: `elastic`, `bursting`, or `provisioned` | `"elastic"` |
+| scalr_agent_cache_provisioned_throughput | EFS throughput of the agent cache in MiB/s. Required with the `provisioned` mode | `null` |
+
+### Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| agent_pool_id | Scalr agent pool ID |
+| agent_token | Scalr agent token |
+| webhook_url | API Gateway endpoint URL |
+| api_key | API key for webhook authentication |
+| scalr_allowed_ips | Scalr IP addresses that the API Gateway policy allows |
+<!-- END_TF_DOCS -->

@@ -1,21 +1,21 @@
 output "agent_pool_id" {
-  description = "The ID of the created Scalr agent pool"
+  description = "Scalr agent pool ID"
   value       = module.agent_pool.agent_pool_id
 }
 
 output "agent_token" {
-  description = "The token for the Scalr agent"
+  description = "Scalr agent token"
   value       = module.agent_pool.agent_token
   sensitive   = true
 }
 
 output "webhook_url" {
-  description = "APIM webhook endpoint URL"
+  description = "API Management endpoint URL. The module registers it with the Scalr agent pool"
   value       = module.webhook.url
 }
 
 output "api_key" {
-  description = "APIM subscription key for webhook authentication"
+  description = "API Management subscription key for webhook authentication"
   value       = module.webhook.api_key
   sensitive   = true
 }

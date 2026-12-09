@@ -5,11 +5,14 @@ resource "aws_security_group" "ecs_tasks" {
   description = "Security group for ${var.cluster_name}"
   vpc_id      = var.vpc_id
 
-  ingress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = var.allow_all_ingress ? ["0.0.0.0/0"] : []
+  dynamic "ingress" {
+    for_each = var.allow_all_ingress ? [1] : []
+    content {
+      from_port   = 0
+      to_port     = 0
+      protocol    = "-1"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
   }
 
   egress {
@@ -20,7 +23,7 @@ resource "aws_security_group" "ecs_tasks" {
   }
 
   tags = {
-    Name = "${var.cluster_name}-tasks"
+    Name = var.security_group_name
   }
 }
 
@@ -139,8 +142,8 @@ locals {
       SCALR_AGENT_LOG_FORMAT = "json"
     },
     var.efs_file_system_id != null ? {
-      TF_PLUGIN_CACHE_DIR = "/terraform-cache"
-      TF_DATA_DIR         = "/providers-cache"
+      # The agent keeps software binaries and providers here, and points each run at them.
+      SCALR_AGENT_CACHE_DIR = "/scalr-agent-cache"
     } : {},
     var.agent_environment,
   )
@@ -158,34 +161,19 @@ resource "aws_ecs_task_definition" "webhook" {
   dynamic "volume" {
     for_each = var.efs_file_system_id != null ? [1] : []
     content {
-      name = "terraform-cache"
+      name = "scalr-agent-cache"
 
       efs_volume_configuration {
         file_system_id     = var.efs_file_system_id
         root_directory     = "/"
         transit_encryption = "ENABLED"
         authorization_config {
-          access_point_id = var.terraform_cache_access_point_id
+          access_point_id = var.scalr_agent_cache_access_point_id
         }
       }
     }
   }
 
-  dynamic "volume" {
-    for_each = var.efs_file_system_id != null ? [1] : []
-    content {
-      name = "providers-cache"
-
-      efs_volume_configuration {
-        file_system_id     = var.efs_file_system_id
-        root_directory     = "/"
-        transit_encryption = "ENABLED"
-        authorization_config {
-          access_point_id = var.providers_cache_access_point_id
-        }
-      }
-    }
-  }
 
   container_definitions = jsonencode([
     {
@@ -204,13 +192,8 @@ resource "aws_ecs_task_definition" "webhook" {
 
       mountPoints = var.efs_file_system_id != null ? [
         {
-          sourceVolume  = "terraform-cache"
-          containerPath = "/terraform-cache"
-          readOnly      = false
-        },
-        {
-          sourceVolume  = "providers-cache"
-          containerPath = "/providers-cache"
+          sourceVolume  = "scalr-agent-cache"
+          containerPath = "/scalr-agent-cache"
           readOnly      = false
         }
       ] : []

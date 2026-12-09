@@ -22,6 +22,15 @@ jobs:
       - uses: opentofu/setup-opentofu@v1
         with:
           tofu_wrapper: false
+      - name: Install terraform-docs
+        env:
+          VERSION: v0.25.1
+        run: |
+          curl -fsSLo terraform-docs.tar.gz "https://github.com/terraform-docs/terraform-docs/releases/download/${VERSION}/terraform-docs-${VERSION}-linux-amd64.tar.gz"
+          curl -fsSLo terraform-docs.sha256sum "https://github.com/terraform-docs/terraform-docs/releases/download/${VERSION}/terraform-docs-${VERSION}.sha256sum"
+          grep linux-amd64.tar.gz terraform-docs.sha256sum | sed 's/ [^ ]*$/ terraform-docs.tar.gz/' | sha256sum -c -
+          sudo tar -xzf terraform-docs.tar.gz -C /usr/local/bin terraform-docs
+          rm terraform-docs.tar.gz terraform-docs.sha256sum
       - run: uv sync --frozen
       # The links job runs lychee online, which covers the offline hook.
       - run: uv run --frozen prek run --all-files --show-diff-on-failure
@@ -35,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        root: [aws, azure]
+        root: [aws, azure, examples/aws, examples/azure]
     steps:
       - uses: actions/checkout@v5
       - uses: opentofu/setup-opentofu@v1
@@ -46,6 +55,7 @@ jobs:
       - run: tofu validate
         working-directory: ${{ matrix.root }}
       - run: tofu test
+        if: ${{ !startsWith(matrix.root, 'examples/') }}
         working-directory: ${{ matrix.root }}
 
   links:

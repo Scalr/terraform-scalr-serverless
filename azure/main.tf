@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.10"
 
   required_providers {
     azurerm = {
@@ -12,9 +12,16 @@ terraform {
   }
 }
 
-provider "azurerm" {
-  features {}
-  resource_provider_registrations = "extended"
+locals {
+  # The launcher contract version the webhook implements, reported in the Scalr-Launcher-Version
+  # response header. See https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions.
+  launcher_version = "0.1.0"
+  # A repository without a registry host is on Docker Hub.
+  agent_image_repository = (
+    can(regex("^([^/]*[.:][^/]*|localhost)/", var.agent_image_registry))
+    ? var.agent_image_registry
+    : "docker.io/${var.agent_image_registry}"
+  )
 }
 
 module "resource_group" {
@@ -32,12 +39,20 @@ module "networking" {
   resource_group_name = module.resource_group.name
 }
 
+moved {
+  from = module.storage
+  to   = module.storage[0]
+}
+
 module "storage" {
+  count  = var.scalr_agent_cache_enabled ? 1 : 0
   source = "./modules/storage"
 
   name                = var.name_prefix
   location            = var.azure_location
   resource_group_name = module.resource_group.name
+  share_access_tier   = var.scalr_agent_cache_access_tier
+  share_quota_gb      = var.scalr_agent_cache_quota_gb
 }
 
 module "registry" {
@@ -46,11 +61,14 @@ module "registry" {
   name                = var.name_prefix
   location            = var.azure_location
   resource_group_name = module.resource_group.name
-  source_image        = "docker.io/${var.container_image}"
+  source_image        = "${local.agent_image_repository}:${var.agent_image_tag}"
+  # The first apply of a day imports latest again.
+  refresh_key = var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }
 
 module "agent_pool" {
-  source = "../modules/scalr/agent-pool"
+  source    = "../modules/scalr/agent-pool"
+  scalr_url = var.scalr_url
 
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.webhook.url
@@ -71,23 +89,22 @@ module "agent_pool" {
 module "webhook" {
   source = "./modules/webhook"
 
-  name                       = var.name_prefix
-  location                   = var.azure_location
-  resource_group_name        = module.resource_group.name
-  subnet_id                  = module.networking.subnet_id
-  container_image            = module.registry.image
-  registry_server            = module.registry.login_server
-  registry_username          = module.registry.admin_username
-  registry_password          = module.registry.admin_password
-  container_cpu              = var.container_cpu
-  container_memory_gb        = var.container_memory_gb
-  scalr_url                  = module.agent_pool.scalr_url
-  scalr_agent_token          = module.agent_pool.agent_token
-  storage_account_name       = module.storage.storage_account_name
-  storage_account_key        = module.storage.storage_account_key
-  terraform_cache_share_name = module.storage.terraform_cache_share_name
-  providers_cache_share_name = module.storage.providers_cache_share_name
-  job_timeout                = var.job_timeout
-  max_parallel_runs          = var.max_parallel_runs
-  agent_environment          = var.agent_environment
+  name                         = var.name_prefix
+  location                     = var.azure_location
+  resource_group_name          = module.resource_group.name
+  subnet_id                    = module.networking.subnet_id
+  container_image              = module.registry.image
+  registry_server              = module.registry.login_server
+  registry_username            = module.registry.admin_username
+  registry_password            = module.registry.admin_password
+  container_cpu                = var.container_cpu
+  container_memory_gb          = var.container_memory_gb
+  scalr_url                    = module.agent_pool.scalr_url
+  scalr_agent_token            = module.agent_pool.agent_token
+  storage_account_name         = one(module.storage[*].storage_account_name)
+  storage_account_key          = one(module.storage[*].storage_account_key)
+  scalr_agent_cache_share_name = one(module.storage[*].scalr_agent_cache_share_name)
+  job_timeout                  = var.job_timeout
+  agent_environment            = var.agent_environment
+  launcher_version             = local.launcher_version
 }

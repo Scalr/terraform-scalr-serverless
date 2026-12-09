@@ -41,6 +41,15 @@ resource "aws_iam_role_policy" "lambda_execution_policy" {
         Resource = "*"
       },
       {
+        # RunTask tags the task with the run IDs from the webhook.
+        Effect   = "Allow"
+        Action   = "ecs:TagResource"
+        Resource = "*"
+        Condition = {
+          StringEquals = { "ecs:CreateAction" = "RunTask" }
+        }
+      },
+      {
         Effect = "Allow"
         Action = [
           "iam:PassRole"
@@ -55,7 +64,7 @@ resource "aws_iam_role_policy" "lambda_execution_policy" {
 data "archive_file" "lambda_zip" {
   type        = "zip"
   output_path = "${path.module}/lambda_function.zip"
-  source_file = "${path.root}/lambda_function.py"
+  source_file = var.source_file
 }
 
 resource "aws_lambda_function" "scalr_webhook" {
@@ -80,7 +89,8 @@ resource "aws_lambda_function" "scalr_webhook" {
     variables = {
       SUBNET_IDS      = join(",", var.subnet_ids)
       CLUSTER         = var.cluster_name
-      TASK_DEFINITION = var.task_definition_arn
+      TASK_DEFINITION = var.task_definition
+      CONTAINER_NAME  = var.container_name
       SECURITY_GROUP  = var.security_group_id
     }
   }

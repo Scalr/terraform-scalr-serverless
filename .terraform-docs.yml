@@ -1,0 +1,36 @@
+# Generates the reference sections of each platform README, as in terraform-aws-modules.
+# Run `just docs`; the pre-commit hook fails when a README is out of date.
+formatter: markdown table
+version: ">= 0.20.0, < 1.0.0"
+
+sections:
+  show:
+    - requirements
+    - providers
+    - modules
+    - resources
+    - inputs
+    - outputs
+
+output:
+  file: README.md
+  mode: inject
+  template: |-
+    <!-- BEGIN_TF_DOCS -->
+    {{ .Content }}
+    <!-- END_TF_DOCS -->
+
+sort:
+  enabled: false
+
+settings:
+  anchor: false
+  default: true
+  escape: false
+  hide-empty: true
+  html: false
+  indent: 3
+  lockfile: false
+  required: false
+  sensitive: true
+  type: false

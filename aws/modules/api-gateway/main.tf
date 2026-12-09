@@ -58,8 +58,10 @@ data "aws_iam_policy_document" "scalr_api_policy" {
   }
 }
 
+# With allow_all_ingress the policy stays and allows 0.0.0.0/0. Removing it instead would leave
+# the stage on the old policy: Terraform destroys the policy after it creates the new deployment.
 resource "aws_api_gateway_rest_api_policy" "scalr_ip_restriction" {
-  count       = length(local.allowed_ips) > 0 && !var.allow_all_ingress ? 1 : 0
+  count       = length(local.allowed_ips) > 0 ? 1 : 0
   rest_api_id = aws_api_gateway_rest_api.scalr_webhook.id
   policy      = data.aws_iam_policy_document.scalr_api_policy[0].json
 }
@@ -170,19 +172,29 @@ resource "aws_api_gateway_deployment" "deployment" {
       aws_api_gateway_method.post_method.id,
       aws_api_gateway_method.options_method.id,
       aws_api_gateway_integration.options_integration.id,
-      aws_api_gateway_integration.lambda_integration.id
+      aws_api_gateway_integration.lambda_integration.id,
+      # A resource policy change takes effect only on a new deployment.
+      local.allowed_ips,
     ]))
   }
 
+  # The deployment snapshots the resource policy, so the policy must change first.
+  depends_on = [aws_api_gateway_rest_api_policy.scalr_ip_restriction]
+
   lifecycle {
     create_before_destroy = true
+
+    precondition {
+      condition     = var.allow_all_ingress || length(var.additional_allowed_ips) > 0
+      error_message = "The Scalr IP allowlist is empty, so the webhook would accept any IP address. Retry later, or set allow_all_ingress = true for testing."
+    }
   }
 }
 
 resource "aws_api_gateway_stage" "prod" {
   deployment_id = aws_api_gateway_deployment.deployment.id
   rest_api_id   = aws_api_gateway_rest_api.scalr_webhook.id
-  stage_name    = "prod"
+  stage_name    = var.environment
 }
 
 resource "aws_lambda_permission" "api_gateway" {
@@ -190,5 +202,5 @@ resource "aws_lambda_permission" "api_gateway" {
   action        = "lambda:InvokeFunction"
   function_name = var.lambda_function_name
   principal     = "apigateway.amazonaws.com"
-  source_arn    = "${aws_api_gateway_rest_api.scalr_webhook.execution_arn}/${var.environment}/POST/trigger"
+  source_arn    = "${aws_api_gateway_rest_api.scalr_webhook.execution_arn}/${aws_api_gateway_stage.prod.stage_name}/POST/trigger"
 }
