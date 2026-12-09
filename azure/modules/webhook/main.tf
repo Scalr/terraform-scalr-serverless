@@ -194,7 +194,7 @@ locals {
     </policies>
   XML
   # Reported to Scalr in the Scalr-Launcher-Type response header: the service that runs the launcher.
-  launcher_type = "azure-api-management"
+  launcher_type = "scalr-azure-api-management"
 }
 
 # Deletes the providers-cache storage of releases before 0.1.0 only after the job that mounts it

@@ -39,7 +39,7 @@ def call_handler(headers: dict[str, str] | None, **event: object) -> tuple[int, 
     """Call the handler, check the launcher headers, and return the status code and the body."""
     response = lambda_function.lambda_handler({"headers": headers, **event}, None)
     assert response["headers"]["Scalr-Launcher-Version"] == lambda_function.LAUNCHER_VERSION
-    assert response["headers"]["Scalr-Launcher-Type"] == "aws-lambda"
+    assert response["headers"]["Scalr-Launcher-Type"] == "scalr-aws-lambda"
     return response["statusCode"], json.loads(response["body"])
 
 

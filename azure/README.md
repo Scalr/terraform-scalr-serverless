@@ -45,7 +45,7 @@ API Management (APIM) authenticates each webhook using the subscription key in t
 
 Scalr delivers each webhook at least once and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Container Apps Job start API has no idempotency key, so this module does not deduplicate deliveries. A retry can start an extra agent. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that agent finds its task taken and exits.
 
-Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
+Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
 ## Prerequisites
 

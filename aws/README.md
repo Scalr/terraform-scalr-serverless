@@ -47,7 +47,7 @@ API Gateway authenticates each webhook using the API key in the `x-api-key` head
 
 Scalr delivers each webhook at least once, with the agent task ID in the `Idempotency-Key` header, or `<agent-task-id>-<attempt>` for a requeued task, and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Lambda function passes a hash of that key to ECS `RunTask` as `clientToken`, so a retry starts no second Fargate task. ECS keeps the token for 24 hours or until one hour after the task stops, whichever comes first ([ECS idempotency](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ECS_Idempotency.html)). A retry after that starts another task. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that task finds its run taken and exits. It returns `202` with the `taskArn`, `400` without the header, and `502` when ECS cannot launch the task.
 
-Each response reports the function version in the `Scalr-Launcher-Version` header and the launcher type, `aws-lambda`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
+Each response reports the function version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-aws-lambda`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
 ### Task tags
 
