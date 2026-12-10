@@ -27,3 +27,9 @@ variable "webhook_headers" {
   default     = []
   sensitive   = true
 }
+
+variable "mtls_enabled" {
+  description = "Require an mTLS client certificate from the agents, and issue one for them"
+  type        = bool
+  default     = false
+}

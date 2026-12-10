@@ -10,6 +10,7 @@ Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serve
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Agent configuration](#agent-configuration)
+- [Agent mTLS](#agent-mtls)
 - [Cache persistence](#cache-persistence)
 - [Security](#security)
 - [Cost estimate](#cost-estimate)
@@ -149,6 +150,38 @@ The values are stored in plain text in the ECS task definition. Do not put secre
 The agent runs `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub. Fargate pulls the image when each task starts, so with `latest`, each run gets the newest agent.
 
 For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
+
+## Agent mTLS
+
+When the agent pool [requires a client certificate](https://docs.scalr.io/docs/mtls), give the agents the certificate and its private key in PEM format. The module passes them to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` secrets. The agent image must support these options: see the [agent changelog](https://docs.scalr.io/docs/changelog).
+
+The agent connects to the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, which it takes from the agent pool token. Leave `scalr_url` unset. A token created before mTLS enforcement was turned on for the pool points to the regular host: replace it with `tofu apply -replace=module.<name>.module.agent_pool.scalr_agent_pool_token.webhook`.
+
+The module creates the agent pool, so issue the certificate for that pool: apply the module, turn on mTLS enforcement for the pool, and sign the CSR for it as described in [Agent mTLS](https://docs.scalr.io/docs/mtls). Then set the certificate and the key in one of two ways and apply again:
+
+- **Values.** The module stores them in Secrets Manager. Terraform also keeps them in the state:
+
+  ```hcl
+  scalr_agent_tls = {
+    cert = file("agent.crt")
+    key  = file("agent.key")
+  }
+  ```
+
+- **Existing secrets.** Store each value as a plain-text secret and pass the complete ARNs. Add `kms_key_arn` if a customer-managed KMS key encrypts them. The key stays out of the Terraform state:
+
+  ```hcl
+  scalr_agent_tls_secrets = {
+    cert_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:scalr-agent-cert-AbCdEf"
+    key_secret_arn  = "arn:aws:secretsmanager:us-east-1:123456789012:secret:scalr-agent-key-AbCdEf"
+  }
+  ```
+
+The Task Execution Role can read only the agent token and these two secrets. With mTLS, `agent_environment` cannot set the `SCALR_AGENT_TLS_*` options.
+
+Runs execute in the agent container as the agent user, so they can read the private key. Use separate pools and certificates for workloads that must not share it.
+
+To rotate the certificate, update the secrets. Agents started afterwards use the new values. With values, apply the module again. A task that starts between the updates of the certificate and the key gets a mismatched pair and fails to start, so update them when no runs are starting.
 
 ## Cache persistence
 
@@ -332,10 +365,13 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 | vpc_name | VPC name. The network and cache resource names start with it | `"scalr-agent"` |
 | ecs_task_stop_timeout | Seconds ECS waits for the agent to stop before it kills the container | `120` |
 | agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
-| scalr_url | Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io` | `null` |
+| scalr_url | Scalr URL the agent connects to. By default, the agent takes it from the agent pool token, which also points a pool with mTLS enforcement to its mTLS host | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
 | scalr_agent_cache_throughput_mode | EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes) of the agent cache: `elastic`, `bursting`, or `provisioned` | `"elastic"` |
 | scalr_agent_cache_provisioned_throughput | EFS throughput of the agent cache in MiB/s. Required with the `provisioned` mode | `null` |
+| scalr_agent_tls | PEM client certificate and private key for [agent mTLS](#agent-mtls). The module stores them in Secrets Manager. They are also kept in the Terraform state | `null` |
+| scalr_agent_tls_secrets | Existing Secrets Manager secrets with the PEM client certificate and private key for [agent mTLS](#agent-mtls), and the customer-managed KMS key that encrypts them, if any. Agents started after a secret changes use the new value | `null` |
+| scalr_agent_mtls_enabled | Require an mTLS client certificate from the agents of the pool, and issue one for them in the same apply. See [Agent mTLS](#agent-mtls) | `false` |
 
 ### Outputs
 

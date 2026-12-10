@@ -9,6 +9,13 @@ mock_provider "azurerm" {
   mock_resource "azurerm_container_app_job" {
     defaults = { id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.App/jobs/scalr-agent-agent" }
   }
+
+  mock_resource "azurerm_user_assigned_identity" {
+    defaults = {
+      id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/scalr-agent-agent-tls"
+      principal_id = "00000000-0000-0000-0000-000000000001"
+    }
+  }
 }
 
 variables {
@@ -111,4 +118,77 @@ run "policy_rejects_agent_environment_over_the_size_limit" {
   }
 
   expect_failures = [azurerm_api_management_api_policy.webhook]
+}
+
+run "agent_mtls_values_are_job_secrets" {
+  command = plan
+
+  module {
+    source = "./modules/webhook"
+  }
+
+  variables {
+    tls = { cert = "client-cert-pem", key = "client-key-pem" }
+  }
+
+  assert {
+    condition = toset([
+      for env in azurerm_container_app_job.scalr_agent.template[0].container[0].env : env.name if env.secret_name != null
+    ]) == toset(["SCALR_AGENT_TOKEN", "SCALR_AGENT_TLS_CERT", "SCALR_AGENT_TLS_KEY"])
+    error_message = "The agent must get the certificate and the key from job secrets."
+  }
+
+  assert {
+    condition     = length(azurerm_user_assigned_identity.tls) == 0
+    error_message = "Without Key Vault references, the job must not get an identity."
+  }
+}
+
+run "agent_mtls_key_vault_grants_only_the_two_secrets" {
+  command = plan
+
+  module {
+    source = "./modules/webhook"
+  }
+
+  variables {
+    tls_key_vault = {
+      cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
+      key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
+      key_vault_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/scalr-agent-kv"
+    }
+  }
+
+  assert {
+    condition = {
+      for secret in azurerm_container_app_job.scalr_agent.secret : secret.name => secret.key_vault_secret_id if startswith(secret.name, "scalr-agent-tls-")
+      } == {
+      "scalr-agent-tls-cert" = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
+      "scalr-agent-tls-key"  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
+    }
+    error_message = "The job secrets must reference the Key Vault secrets."
+  }
+
+  assert {
+    condition = toset([for assignment in azurerm_role_assignment.tls_key_vault : assignment.scope]) == toset([
+      "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/scalr-agent-kv/secrets/agent-cert",
+      "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/scalr-agent-kv/secrets/agent-key",
+    ])
+    error_message = "The job's identity must read only the two secrets, not the whole vault."
+  }
+}
+
+run "agent_mtls_reserves_the_tls_options" {
+  command = plan
+
+  module {
+    source = "./modules/webhook"
+  }
+
+  variables {
+    agent_environment = { SCALR_TLS_KEY_FILE = "/etc/scalr-agent/old.key" }
+    tls               = { cert = "client-cert-pem", key = "client-key-pem" }
+  }
+
+  expect_failures = [var.agent_environment]
 }

@@ -70,6 +70,8 @@ module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
 
+  mtls_enabled = var.scalr_agent_mtls_enabled
+
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.webhook.url
   webhook_headers = [
@@ -89,17 +91,18 @@ module "agent_pool" {
 module "webhook" {
   source = "./modules/webhook"
 
-  name                         = var.name_prefix
-  location                     = var.azure_location
-  resource_group_name          = module.resource_group.name
-  subnet_id                    = module.networking.subnet_id
-  container_image              = module.registry.image
-  registry_server              = module.registry.login_server
-  registry_username            = module.registry.admin_username
-  registry_password            = module.registry.admin_password
-  container_cpu                = var.container_cpu
-  container_memory_gb          = var.container_memory_gb
-  scalr_url                    = module.agent_pool.scalr_url
+  name                = var.name_prefix
+  location            = var.azure_location
+  resource_group_name = module.resource_group.name
+  subnet_id           = module.networking.subnet_id
+  container_image     = module.registry.image
+  registry_server     = module.registry.login_server
+  registry_username   = module.registry.admin_username
+  registry_password   = module.registry.admin_password
+  container_cpu       = var.container_cpu
+  container_memory_gb = var.container_memory_gb
+  # With mTLS, the agent takes the mTLS host of the account from the pool token.
+  scalr_url                    = var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_key_vault != null ? var.scalr_url : module.agent_pool.scalr_url
   scalr_agent_token            = module.agent_pool.agent_token
   storage_account_name         = one(module.storage[*].storage_account_name)
   storage_account_key          = one(module.storage[*].storage_account_key)
@@ -107,4 +110,7 @@ module "webhook" {
   job_timeout                  = var.job_timeout
   agent_environment            = var.agent_environment
   launcher_version             = local.launcher_version
+
+  tls           = var.scalr_agent_mtls_enabled ? module.agent_pool.tls : var.scalr_agent_tls
+  tls_key_vault = var.scalr_agent_tls_key_vault
 }

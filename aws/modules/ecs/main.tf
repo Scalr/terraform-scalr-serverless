@@ -65,19 +65,58 @@ resource "aws_secretsmanager_secret_version" "scalr_agent_token" {
   secret_string = var.scalr_agent_token
 }
 
+# The certificate and the key of agent mTLS, when they are passed as values.
+resource "aws_secretsmanager_secret" "tls" {
+  for_each    = local.tls_values ? toset(["cert", "key"]) : toset([])
+  name_prefix = "${var.task_name}-tls-${each.key}-"
+}
+
+resource "aws_secretsmanager_secret_version" "tls" {
+  for_each      = aws_secretsmanager_secret.tls
+  secret_id     = each.value.id
+  secret_string = each.key == "cert" ? var.tls.cert : var.tls.key
+}
+
+locals {
+  # Decided by which input is set, so that values computed in the same apply plan.
+  tls_values = nonsensitive(var.tls != null)
+  tls_secret_arns = (
+    var.tls_secrets != null ? { cert = var.tls_secrets.cert_secret_arn, key = var.tls_secrets.key_secret_arn } :
+    local.tls_values ? { cert = aws_secretsmanager_secret.tls["cert"].arn, key = aws_secretsmanager_secret.tls["key"].arn } :
+    null
+  )
+
+  # ECS passes the secrets to the agent as environment variables, and reads the latest value at
+  # each task start.
+  agent_secrets = merge(
+    { SCALR_AGENT_TOKEN = aws_secretsmanager_secret.scalr_agent_token.arn },
+    local.tls_secret_arns != null ? {
+      SCALR_AGENT_TLS_CERT = local.tls_secret_arns.cert
+      SCALR_AGENT_TLS_KEY  = local.tls_secret_arns.key
+    } : {},
+  )
+}
+
 resource "aws_iam_role_policy" "ecs_task_execution_secrets" {
   name = "${var.task_name}-secrets-policy"
   role = aws_iam_role.ecs_task_execution_role.id
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
+      {
+        Effect = "Allow"
+        Action = "secretsmanager:GetSecretValue"
+        # A single ARN without mTLS keeps the policy of deployments that do not use it.
+        Resource = jsondecode(local.tls_secret_arns != null ? jsonencode(values(local.agent_secrets)) : jsonencode(aws_secretsmanager_secret.scalr_agent_token.arn))
+      }
+      ], try(var.tls_secrets.kms_key_arn, null) != null ? [
       {
         Effect   = "Allow"
-        Action   = "secretsmanager:GetSecretValue"
-        Resource = aws_secretsmanager_secret.scalr_agent_token.arn
+        Action   = "kms:Decrypt"
+        Resource = var.tls_secrets.kms_key_arn
       }
-    ]
+    ] : [])
   })
 }
 
@@ -136,11 +175,12 @@ locals {
   # var.agent_environment overrides these defaults; its validation keeps the token and single-run mode.
   agent_environment = merge(
     {
-      SCALR_URL              = var.scalr_url
       SCALR_AGENT_SINGLE     = "true"
       SCALR_AGENT_DRIVER     = "local"
       SCALR_AGENT_LOG_FORMAT = "json"
     },
+    # Without it, the agent takes the URL from the token, which points an mTLS pool to the mTLS host.
+    var.scalr_url != null ? { SCALR_URL = var.scalr_url } : {},
     var.efs_file_system_id != null ? {
       # The agent keeps software binaries and providers here, and points each run at them.
       SCALR_AGENT_CACHE_DIR = "/scalr-agent-cache"
@@ -181,12 +221,7 @@ resource "aws_ecs_task_definition" "webhook" {
       image     = var.image
       essential = true
 
-      secrets = [
-        {
-          name      = "SCALR_AGENT_TOKEN"
-          valueFrom = aws_secretsmanager_secret.scalr_agent_token.arn
-        }
-      ]
+      secrets = [for name, arn in local.agent_secrets : { name = name, valueFrom = arn }]
 
       environment = [for name, value in local.agent_environment : { name = name, value = value }]
 

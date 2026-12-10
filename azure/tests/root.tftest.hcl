@@ -43,3 +43,28 @@ run "cache_is_off_by_default" {
     error_message = "The cache storage must not exist by default."
   }
 }
+
+run "agent_mtls_accepts_either_values_or_key_vault_secrets" {
+  command = plan
+
+  variables {
+    scalr_agent_tls = { cert = "client-cert-pem", key = "client-key-pem" }
+    scalr_agent_tls_key_vault = {
+      cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
+      key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
+      key_vault_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/scalr-agent-kv"
+    }
+  }
+
+  expect_failures = [var.scalr_agent_tls]
+}
+
+run "agent_mtls_requires_both_the_certificate_and_the_key" {
+  command = plan
+
+  variables {
+    scalr_agent_tls = { cert = "client-cert-pem", key = null }
+  }
+
+  expect_failures = [var.scalr_agent_tls]
+}

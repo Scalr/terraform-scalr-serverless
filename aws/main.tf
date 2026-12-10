@@ -87,6 +87,8 @@ module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
 
+  mtls_enabled = var.scalr_agent_mtls_enabled
+
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.api_gateway.url
   webhook_headers = [
@@ -112,9 +114,13 @@ module "ecs" {
   image             = "${var.agent_image_registry}:${var.agent_image_tag}"
   cluster_name      = var.ecs_cluster_name
   task_name         = var.ecs_task_name
-  scalr_url         = module.agent_pool.scalr_url
+  # With mTLS, the agent takes the mTLS host of the account from the pool token.
+  scalr_url         = var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_secrets != null ? var.scalr_url : module.agent_pool.scalr_url
   scalr_agent_token = module.agent_pool.agent_token
   agent_environment = var.agent_environment
+
+  tls         = var.scalr_agent_mtls_enabled ? module.agent_pool.tls : var.scalr_agent_tls
+  tls_secrets = var.scalr_agent_tls_secrets
 
   security_group_name = var.ecs_security_group_name
   task_stop_timeout   = var.ecs_task_stop_timeout

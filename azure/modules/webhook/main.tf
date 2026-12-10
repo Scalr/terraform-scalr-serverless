@@ -99,17 +99,26 @@ resource "azurerm_container_app_environment_storage" "scalr_agent_cache" {
 
 locals {
   use_file_cache = var.storage_account_name != ""
-  use_registry   = var.registry_server != ""
-  cache_dir      = "/scalr-agent-cache"
+  # Decided by which input is set, so that values computed in the same apply plan.
+  tls_values    = nonsensitive(var.tls != null)
+  tls_key_vault = var.tls_key_vault != null
+  tls_enabled   = local.tls_values || local.tls_key_vault
+  tls_secret_names = {
+    cert = "scalr-agent-tls-cert"
+    key  = "scalr-agent-tls-key"
+  }
+  use_registry = var.registry_server != ""
+  cache_dir    = "/scalr-agent-cache"
 
   # var.agent_environment overrides these defaults; its validation keeps the token and single-run mode.
   agent_environment = merge(
     {
-      SCALR_URL              = var.scalr_url
       SCALR_AGENT_SINGLE     = "true"
       SCALR_AGENT_DRIVER     = "local"
       SCALR_AGENT_LOG_FORMAT = "json"
     },
+    # Without it, the agent takes the URL from the token, which points an mTLS pool to the mTLS host.
+    var.scalr_url != null ? { SCALR_URL = var.scalr_url } : {},
     local.use_file_cache ? {
       # The agent keeps software binaries and providers here, and points each run at them.
       SCALR_AGENT_CACHE_DIR = local.cache_dir
@@ -130,6 +139,10 @@ locals {
     }
     env = concat(
       [{ name = "SCALR_AGENT_TOKEN", secretRef = "scalr-token" }],
+      local.tls_enabled ? [
+        { name = "SCALR_AGENT_TLS_CERT", secretRef = "scalr-agent-tls-cert" },
+        { name = "SCALR_AGENT_TLS_KEY", secretRef = "scalr-agent-tls-key" },
+      ] : [],
       [for name, value in local.agent_environment : { name = name, value = value }],
     )
   }
@@ -215,6 +228,22 @@ resource "terraform_data" "scalr_agent_cache_mounts" {
   input = local.use_file_cache ? ["scalr-agent-cache"] : []
 }
 
+# The identity the job reads the referenced Key Vault secrets with.
+resource "azurerm_user_assigned_identity" "tls" {
+  count               = local.tls_key_vault ? 1 : 0
+  name                = "${var.name}-agent-tls"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+}
+
+# Scoped to the two secrets: the run shares the container with the agent and can use the identity.
+resource "azurerm_role_assignment" "tls_key_vault" {
+  for_each             = local.tls_key_vault ? toset(["cert", "key"]) : toset([])
+  scope                = "${var.tls_key_vault.key_vault_id}/secrets/${regex("/secrets/([^/]+)", each.key == "cert" ? var.tls_key_vault.cert_secret_id : var.tls_key_vault.key_secret_id)[0]}"
+  role_definition_name = "Key Vault Secrets User"
+  principal_id         = azurerm_user_assigned_identity.tls[0].principal_id
+}
+
 resource "azurerm_container_app_job" "scalr_agent" {
   name                         = "${var.name}-agent"
   location                     = var.location
@@ -229,7 +258,8 @@ resource "azurerm_container_app_job" "scalr_agent" {
     replica_completion_count = 1
   }
 
-  depends_on = [azurerm_container_app_environment_storage.providers_cache]
+  # The job reads the Key Vault secrets when it is created.
+  depends_on = [azurerm_container_app_environment_storage.providers_cache, azurerm_role_assignment.tls_key_vault]
 
   lifecycle {
     replace_triggered_by = [terraform_data.scalr_agent_cache_mounts]
@@ -249,6 +279,33 @@ resource "azurerm_container_app_job" "scalr_agent" {
   secret {
     name  = "scalr-token"
     value = var.scalr_agent_token
+  }
+
+  dynamic "identity" {
+    for_each = azurerm_user_assigned_identity.tls
+    content {
+      type         = "UserAssigned"
+      identity_ids = [identity.value.id]
+    }
+  }
+
+  # A versionless Key Vault secret ID is refreshed by Container Apps, and later executions use
+  # the new value.
+  dynamic "secret" {
+    for_each = local.tls_key_vault ? local.tls_secret_names : {}
+    content {
+      name                = secret.value
+      key_vault_secret_id = secret.key == "cert" ? var.tls_key_vault.cert_secret_id : var.tls_key_vault.key_secret_id
+      identity            = azurerm_user_assigned_identity.tls[0].id
+    }
+  }
+
+  dynamic "secret" {
+    for_each = local.tls_values ? local.tls_secret_names : {}
+    content {
+      name  = secret.value
+      value = secret.key == "cert" ? var.tls.cert : var.tls.key
+    }
   }
 
   dynamic "secret" {
