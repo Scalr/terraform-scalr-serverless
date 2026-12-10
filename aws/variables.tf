@@ -124,7 +124,7 @@ variable "agent_environment" {
 }
 
 variable "scalr_url" {
-  description = "Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io`"
+  description = "Scalr URL the agent connects to. By default, the agent takes it from the agent pool token, which also points a pool with mTLS enforcement to its mTLS host"
   type        = string
   default     = null
 }
@@ -154,5 +154,51 @@ variable "scalr_agent_cache_provisioned_throughput" {
   validation {
     condition     = var.scalr_agent_cache_provisioned_throughput == null || try(var.scalr_agent_cache_provisioned_throughput >= 1, false)
     error_message = "The scalr_agent_cache_provisioned_throughput must be at least 1 MiB/s."
+  }
+}
+
+variable "scalr_agent_tls" {
+  type = object({
+    cert = string
+    key  = string
+  })
+  description = "PEM client certificate and private key for [agent mTLS](#agent-mtls). The module stores them in Secrets Manager. They are also kept in the Terraform state"
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.scalr_agent_tls == null || var.scalr_agent_tls_secrets == null
+    error_message = "Set either scalr_agent_tls or scalr_agent_tls_secrets, not both."
+  }
+
+  validation {
+    condition     = var.scalr_agent_tls == null || (try(trimspace(var.scalr_agent_tls.cert), "") != "" && try(trimspace(var.scalr_agent_tls.key), "") != "")
+    error_message = "Set both the cert and the key of scalr_agent_tls."
+  }
+}
+
+variable "scalr_agent_tls_secrets" {
+  type = object({
+    cert_secret_arn = string
+    key_secret_arn  = string
+    kms_key_arn     = optional(string)
+  })
+  description = "Existing Secrets Manager secrets with the PEM client certificate and private key for [agent mTLS](#agent-mtls), and the customer-managed KMS key that encrypts them, if any. Agents started after a secret changes use the new value"
+  default     = null
+
+  validation {
+    condition     = var.scalr_agent_tls_secrets == null || (try(trimspace(var.scalr_agent_tls_secrets.cert_secret_arn), "") != "" && try(trimspace(var.scalr_agent_tls_secrets.key_secret_arn), "") != "")
+    error_message = "Set both cert_secret_arn and key_secret_arn of scalr_agent_tls_secrets."
+  }
+}
+
+variable "scalr_agent_mtls_enabled" {
+  type        = bool
+  description = "Require an mTLS client certificate from the agents of the pool, and issue one for them in the same apply. See [Agent mTLS](#agent-mtls)"
+  default     = false
+
+  validation {
+    condition     = !var.scalr_agent_mtls_enabled || (var.scalr_agent_tls == null && var.scalr_agent_tls_secrets == null)
+    error_message = "scalr_agent_mtls_enabled issues the certificate. Do not set scalr_agent_tls or scalr_agent_tls_secrets with it."
   }
 }

@@ -212,3 +212,146 @@ run "webhook_permission_follows_the_stage" {
     error_message = "The Lambda permission must allow the deployed stage."
   }
 }
+
+run "agent_without_mtls_reads_only_the_token_secret" {
+  command = plan
+
+  module {
+    source = "./modules/ecs"
+  }
+
+  variables {
+    vpc_id              = "vpc-0123456789abcdef0"
+    security_group_name = "scalr-agent-tasks"
+    task_name           = "scalr-agent-run"
+    image               = "scalr/agent:latest"
+    scalr_url           = "https://example.scalr.io"
+    scalr_agent_token   = "token"
+    limit_cpu           = 4096
+    limit_memory        = 8192
+    task_stop_timeout   = 120
+    agent_environment   = {}
+  }
+
+  assert {
+    condition     = [for secret in jsondecode(aws_ecs_task_definition.webhook.container_definitions)[0].secrets : secret.name] == ["SCALR_AGENT_TOKEN"]
+    error_message = "Without mTLS, the agent must get only the token secret."
+  }
+
+  assert {
+    condition     = length(aws_secretsmanager_secret.tls) == 0
+    error_message = "Without mTLS, the module must not store a certificate or a key."
+  }
+}
+
+run "agent_mtls_values_are_stored_as_secrets" {
+  command = plan
+
+  module {
+    source = "./modules/ecs"
+  }
+
+  variables {
+    vpc_id              = "vpc-0123456789abcdef0"
+    security_group_name = "scalr-agent-tasks"
+    task_name           = "scalr-agent-run"
+    image               = "scalr/agent:latest"
+    scalr_url           = "https://example.scalr.io"
+    scalr_agent_token   = "token"
+    limit_cpu           = 4096
+    limit_memory        = 8192
+    task_stop_timeout   = 120
+    agent_environment   = {}
+    tls                 = { cert = "client-cert-pem", key = "client-key-pem" }
+  }
+
+  assert {
+    condition     = toset([for secret in jsondecode(aws_ecs_task_definition.webhook.container_definitions)[0].secrets : secret.name]) == toset(["SCALR_AGENT_TOKEN", "SCALR_AGENT_TLS_CERT", "SCALR_AGENT_TLS_KEY"])
+    error_message = "The agent must get the certificate and the key as secrets."
+  }
+
+  assert {
+    condition     = !anytrue([for env in jsondecode(aws_ecs_task_definition.webhook.container_definitions)[0].environment : startswith(env.name, "SCALR_AGENT_TLS_")])
+    error_message = "The certificate and the key must not be in the plain container environment."
+  }
+
+  assert {
+    condition     = keys(aws_secretsmanager_secret.tls) == ["cert", "key"]
+    error_message = "The module must store the certificate and the key."
+  }
+}
+
+run "agent_mtls_existing_secrets_are_read_by_the_task" {
+  command = plan
+
+  module {
+    source = "./modules/ecs"
+  }
+
+  variables {
+    vpc_id              = "vpc-0123456789abcdef0"
+    security_group_name = "scalr-agent-tasks"
+    task_name           = "scalr-agent-run"
+    image               = "scalr/agent:latest"
+    scalr_url           = "https://example.scalr.io"
+    scalr_agent_token   = "token"
+    limit_cpu           = 4096
+    limit_memory        = 8192
+    task_stop_timeout   = 120
+    agent_environment   = {}
+    tls_secrets = {
+      cert_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-cert-AbCdEf"
+      key_secret_arn  = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-key-AbCdEf"
+      kms_key_arn     = "arn:aws:kms:us-east-1:123456789012:key/mock"
+    }
+  }
+
+  assert {
+    condition     = length(aws_secretsmanager_secret.tls) == 0
+    error_message = "With existing secrets, the module must not store the certificate or the key."
+  }
+
+  assert {
+    condition = jsondecode(aws_iam_role_policy.ecs_task_execution_secrets.policy).Statement == [
+      {
+        Effect = "Allow"
+        Action = "secretsmanager:GetSecretValue"
+        Resource = [
+          "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-cert-AbCdEf",
+          "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-key-AbCdEf",
+          aws_secretsmanager_secret.scalr_agent_token.arn,
+        ]
+      },
+      {
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = "arn:aws:kms:us-east-1:123456789012:key/mock"
+      },
+    ]
+    error_message = "The task execution role must read only the module's secrets, and decrypt with the given key."
+  }
+}
+
+run "agent_mtls_reserves_the_tls_options" {
+  command = plan
+
+  module {
+    source = "./modules/ecs"
+  }
+
+  variables {
+    vpc_id              = "vpc-0123456789abcdef0"
+    security_group_name = "scalr-agent-tasks"
+    task_name           = "scalr-agent-run"
+    image               = "scalr/agent:latest"
+    scalr_url           = "https://example.scalr.io"
+    scalr_agent_token   = "token"
+    limit_cpu           = 4096
+    limit_memory        = 8192
+    task_stop_timeout   = 120
+    agent_environment   = { SCALR_TLS_KEY_FILE = "/etc/scalr-agent/old.key" }
+    tls                 = { cert = "client-cert-pem", key = "client-key-pem" }
+  }
+
+  expect_failures = [var.agent_environment]
+}

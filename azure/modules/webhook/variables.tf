@@ -35,8 +35,9 @@ variable "container_memory_gb" {
 }
 
 variable "scalr_url" {
-  description = "Scalr account URL"
+  description = "Scalr URL the agent connects to. Without it, the agent takes the URL from its token"
   type        = string
+  default     = null
 }
 
 variable "scalr_agent_token" {
@@ -102,9 +103,34 @@ variable "agent_environment" {
     condition     = length(setintersection(keys(var.agent_environment), ["SCALR_AGENT_TOKEN", "SCALR_AGENT_SINGLE"])) == 0
     error_message = "agent_environment cannot set SCALR_AGENT_TOKEN or SCALR_AGENT_SINGLE. The module sets them."
   }
+
+  validation {
+    condition     = (var.tls == null && var.tls_key_vault == null) || length(setintersection(keys(var.agent_environment), ["SCALR_AGENT_TLS_CERT", "SCALR_AGENT_TLS_KEY", "SCALR_AGENT_TLS_CERT_FILE", "SCALR_AGENT_TLS_KEY_FILE", "SCALR_TLS_CERT", "SCALR_TLS_KEY", "SCALR_TLS_CERT_FILE", "SCALR_TLS_KEY_FILE"])) == 0
+    error_message = "With agent mTLS, agent_environment cannot set the SCALR_AGENT_TLS_* options or their SCALR_TLS_* names. The module sets them."
+  }
 }
 
 variable "launcher_version" {
   description = "Launcher version reported to Scalr in the Scalr-Launcher-Version response header"
   type        = string
+}
+
+variable "tls" {
+  description = "PEM client certificate and private key for agent mTLS, stored as job secrets"
+  type = object({
+    cert = string
+    key  = string
+  })
+  default   = null
+  sensitive = true
+}
+
+variable "tls_key_vault" {
+  description = "Versionless Key Vault secret IDs of the PEM client certificate and private key, and the resource ID of their vault"
+  type = object({
+    cert_secret_id = string
+    key_secret_id  = string
+    key_vault_id   = string
+  })
+  default = null
 }

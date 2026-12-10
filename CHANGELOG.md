@@ -22,6 +22,9 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Added
 
+- **AWS and Azure:** `scalr_agent_mtls_enabled` turns on mTLS enforcement for the agent pool and issues a client certificate for its agents in the same apply. It needs a Scalr provider release with `scalr_agent_pool_mtls_enforcement` and `scalr_agent_pool_mtls_certificate`.
+- **AWS:** `scalr_agent_tls` or `scalr_agent_tls_secrets` give the agents a client certificate for [agent mTLS](aws/README.md#agent-mtls). The module passes the certificate and key to the agent as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` secrets. The agent image must support these options.
+- **Azure:** `scalr_agent_tls` or `scalr_agent_tls_key_vault` give the agents a client certificate for [agent mTLS](azure/README.md#agent-mtls). With Key Vault secrets, the module creates an identity for the job that can read only those two secrets. The agent image must support these options.
 - **AWS and Azure:** the agent can run only the task it was started for. The webhook passes the `SCALR_AGENT_DEDICATED_*` options from Scalr to the agent container. With `SCALR_AGENT_DEDICATED_TASK_ID`, the agent exits when its task is already taken, canceled, or finished. Older agents ignore the option.
 - **AWS and Azure:** the webhook reports the launcher type and version in the `Scalr-Launcher-Type` and `Scalr-Launcher-Version` headers. The type is `scalr-aws-lambda` or `scalr-azure-api-management`. The version is the [launcher contract version](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions) that the module implements, `0.1.0` in this release, not the module version. Scalr shows both on the agent pool.
 - **AWS:** retries of the same webhook no longer start extra Fargate tasks. The Lambda function passes a hash of the `Idempotency-Key` header to ECS as `clientToken`.
