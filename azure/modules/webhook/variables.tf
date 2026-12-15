@@ -105,7 +105,7 @@ variable "agent_environment" {
   }
 
   validation {
-    condition     = (var.tls == null && var.tls_key_vault == null) || length(setintersection(keys(var.agent_environment), ["SCALR_AGENT_TLS_CERT", "SCALR_AGENT_TLS_KEY", "SCALR_AGENT_TLS_CERT_FILE", "SCALR_AGENT_TLS_KEY_FILE", "SCALR_TLS_CERT", "SCALR_TLS_KEY", "SCALR_TLS_CERT_FILE", "SCALR_TLS_KEY_FILE"])) == 0
+    condition     = (var.tls == null && var.tls_key_vault == null) || length(setintersection([for name in keys(var.agent_environment) : upper(name)], ["SCALR_AGENT_TLS_CERT", "SCALR_AGENT_TLS_KEY", "SCALR_AGENT_TLS_CERT_FILE", "SCALR_AGENT_TLS_KEY_FILE", "SCALR_TLS_CERT", "SCALR_TLS_KEY", "SCALR_TLS_CERT_FILE", "SCALR_TLS_KEY_FILE"])) == 0
     error_message = "With agent mTLS, agent_environment cannot set the SCALR_AGENT_TLS_* options or their SCALR_TLS_* names. The module sets them."
   }
 }

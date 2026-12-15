@@ -1,0 +1,94 @@
+# Tests of the shared agent pool module with a mocked Scalr provider: no Scalr credentials needed. The
+# runs share one state, so each run starts from the state of the run before it.
+
+mock_provider "scalr" {
+  mock_data "scalr_current_account" {
+    defaults = { id = "acc-mock", name = "example" }
+  }
+}
+
+# The real tls provider runs locally, and the scalr provider checks the CSR it creates.
+
+run "pool_without_mtls" {
+  command = apply
+
+  module {
+    source = "../modules/scalr/agent-pool"
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_mtls_enforcement.webhook) == 0 && length(scalr_agent_pool_token.mtls) == 0
+    error_message = "Without mTLS, the module must not turn on enforcement or create an mTLS token."
+  }
+}
+
+run "turning_on_mtls_adds_an_mtls_token" {
+  command = apply
+
+  module {
+    source = "../modules/scalr/agent-pool"
+  }
+
+  variables {
+    mtls_enforced          = true
+    mtls_issue_certificate = true
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_mtls_enforcement.webhook) == 1
+    error_message = "With mTLS, the module must turn on enforcement."
+  }
+
+  # A token created before enforcement points the agent to the regular host. The existing token
+  # stays, so a failed apply leaves the pool with a working token.
+  assert {
+    condition     = length(scalr_agent_pool_token.mtls) == 1
+    error_message = "Turning on mTLS must create a token after enforcement."
+  }
+}
+
+run "switching_to_an_own_certificate_keeps_enforcement" {
+  command = apply
+
+  module {
+    source = "../modules/scalr/agent-pool"
+  }
+
+  variables {
+    mtls_enforced          = true
+    mtls_issue_certificate = false
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_mtls_certificate.agent) == 0
+    error_message = "With an own certificate, the module must not issue one."
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_mtls_enforcement.webhook) == 1
+    error_message = "Switching the certificate source must keep mTLS enforcement on."
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_token.mtls) == 1
+    error_message = "Switching the certificate source must keep the mTLS token."
+  }
+}
+
+run "turning_off_mtls_removes_the_mtls_token" {
+  command = apply
+
+  module {
+    source = "../modules/scalr/agent-pool"
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_mtls_enforcement.webhook) == 0
+    error_message = "Without mTLS inputs, the module must turn enforcement off."
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_token.mtls) == 0
+    error_message = "Turning off mTLS must remove the token that points to the mTLS host."
+  }
+}

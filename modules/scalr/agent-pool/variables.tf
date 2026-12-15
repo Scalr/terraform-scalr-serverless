@@ -28,8 +28,19 @@ variable "webhook_headers" {
   sensitive   = true
 }
 
-variable "mtls_enabled" {
-  description = "Require an mTLS client certificate from the agents, and issue one for them"
+variable "mtls_enforced" {
+  description = "Require an mTLS client certificate from the agents of the pool"
   type        = bool
   default     = false
+}
+
+variable "mtls_issue_certificate" {
+  description = "Issue an mTLS client certificate for the agents of the pool"
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.mtls_issue_certificate || var.mtls_enforced
+    error_message = "mtls_issue_certificate needs mtls_enforced."
+  }
 }

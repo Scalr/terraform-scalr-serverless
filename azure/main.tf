@@ -66,11 +66,17 @@ module "registry" {
   refresh_key = var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }
 
+locals {
+  # Any certificate source turns on mTLS enforcement for the pool, so switching sources keeps it on.
+  agent_mtls = var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_key_vault != null
+}
+
 module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
 
-  mtls_enabled = var.scalr_agent_mtls_enabled
+  mtls_enforced          = local.agent_mtls
+  mtls_issue_certificate = var.scalr_agent_mtls_enabled
 
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.webhook.url
@@ -102,7 +108,7 @@ module "webhook" {
   container_cpu       = var.container_cpu
   container_memory_gb = var.container_memory_gb
   # With mTLS, the agent takes the mTLS host of the account from the pool token.
-  scalr_url                    = var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_key_vault != null ? var.scalr_url : module.agent_pool.scalr_url
+  scalr_url                    = local.agent_mtls ? var.scalr_url : module.agent_pool.scalr_url
   scalr_agent_token            = module.agent_pool.agent_token
   storage_account_name         = one(module.storage[*].storage_account_name)
   storage_account_key          = one(module.storage[*].storage_account_key)

@@ -349,8 +349,9 @@ run "agent_mtls_reserves_the_tls_options" {
     limit_cpu           = 4096
     limit_memory        = 8192
     task_stop_timeout   = 120
-    agent_environment   = { SCALR_TLS_KEY_FILE = "/etc/scalr-agent/old.key" }
-    tls                 = { cert = "client-cert-pem", key = "client-key-pem" }
+    # The agent reads option names in any case.
+    agent_environment = { scalr_agent_tls_key_file = "/etc/scalr-agent/old.key" }
+    tls               = { cert = "client-cert-pem", key = "client-key-pem" }
   }
 
   expect_failures = [var.agent_environment]

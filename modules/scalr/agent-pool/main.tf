@@ -28,20 +28,26 @@ resource "scalr_agent_pool" "webhook" {
   }
 }
 
-# With agent mTLS, the pool requires a client certificate signed by Scalr for that pool.
+# With agent mTLS, the pool requires a client certificate signed by Scalr for that pool. It stays on
+# when the certificate source changes.
 resource "scalr_agent_pool_mtls_enforcement" "webhook" {
-  count         = var.mtls_enabled ? 1 : 0
+  count         = var.mtls_enforced ? 1 : 0
   agent_pool_id = scalr_agent_pool.webhook.id
+
+  # The token without mTLS must point to the regular host, so it is created before enforcement.
+  # A certificate the module issues must exist first: if signing fails, the agents keep connecting
+  # without mTLS.
+  depends_on = [scalr_agent_pool_token.webhook, scalr_agent_pool_mtls_certificate.agent]
 }
 
 resource "tls_private_key" "agent" {
-  count       = var.mtls_enabled ? 1 : 0
+  count       = var.mtls_issue_certificate ? 1 : 0
   algorithm   = "ECDSA"
   ecdsa_curve = "P256"
 }
 
 resource "tls_cert_request" "agent" {
-  count           = var.mtls_enabled ? 1 : 0
+  count           = var.mtls_issue_certificate ? 1 : 0
   private_key_pem = tls_private_key.agent[0].private_key_pem
 
   subject {
@@ -50,15 +56,28 @@ resource "tls_cert_request" "agent" {
 }
 
 resource "scalr_agent_pool_mtls_certificate" "agent" {
-  count         = var.mtls_enabled ? 1 : 0
-  agent_pool_id = scalr_agent_pool_mtls_enforcement.webhook[0].agent_pool_id
+  count         = var.mtls_issue_certificate ? 1 : 0
+  agent_pool_id = scalr_agent_pool.webhook.id
   csr_pem       = tls_cert_request.agent[0].cert_request_pem
+
+  # Keeps the old certificate active if signing the new one fails.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
+# The token holds the host the agent connects to, set when it is created: the mTLS host of the
+# account only after enforcement is turned on. The token without mTLS lives as long as the pool, so
+# turning mTLS on or off never deletes a working token. The mTLS token is created after enforcement.
 resource "scalr_agent_pool_token" "webhook" {
-  # With mTLS, a token created after enforcement points the agent to the mTLS host of the account.
-  agent_pool_id = var.mtls_enabled ? scalr_agent_pool_mtls_enforcement.webhook[0].agent_pool_id : scalr_agent_pool.webhook.id
+  agent_pool_id = scalr_agent_pool.webhook.id
   description   = "Token for Scalr webhook agent"
+}
+
+resource "scalr_agent_pool_token" "mtls" {
+  count         = var.mtls_enforced ? 1 : 0
+  agent_pool_id = scalr_agent_pool_mtls_enforcement.webhook[0].agent_pool_id
+  description   = "Token for Scalr webhook agent with mTLS"
 }
 
 locals {

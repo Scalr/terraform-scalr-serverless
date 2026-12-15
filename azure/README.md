@@ -143,28 +143,67 @@ For production, choose and pin the agent version, such as `agent_image_tag = "x.
 
 When the agent pool [requires a client certificate](https://docs.scalr.io/docs/mtls), give the agents the certificate and its private key in PEM format. The module passes them to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` job secrets. The agent image must support these options: see the [agent changelog](https://docs.scalr.io/docs/changelog).
 
-The agent connects to the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, which it takes from the agent pool token. Leave `scalr_url` unset. A token created before mTLS enforcement was turned on for the pool points to the regular host: replace it with `tofu apply -replace=module.<name>.module.agent_pool.scalr_agent_pool_token.webhook`.
+The agent connects to the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, which it takes from the agent pool token. Leave `scalr_url` unset. Any of the mTLS inputs below turns on mTLS enforcement for the pool and creates a new agent pool token for the agents, since a token created before enforcement points to the regular host. The existing token stays, so a failed apply leaves the agents a working token. Switching between the inputs keeps enforcement on. Removing all of them turns enforcement off, and the agents use the existing token again.
 
-The module creates the agent pool, so issue the certificate for that pool: apply the module, turn on mTLS enforcement for the pool, and sign the CSR for it as described in [Agent mTLS](https://docs.scalr.io/docs/mtls). Then set the certificate and the key in one of two ways and apply again:
+Scalr refuses to turn on enforcement while agents without a client certificate are online. If the apply fails for this reason, apply again when no runs are in progress.
 
-- **Values.** The module stores them as job secrets. Terraform also keeps them in the state:
+If enforcement is already on for the pool, for example turned on in Scalr, the apply fails. Import it, then apply again:
 
-  ```hcl
-  scalr_agent_tls = {
-    cert = file("agent.crt")
-    key  = file("agent.key")
-  }
-  ```
+```shell
+tofu import 'module.agent_pool.scalr_agent_pool_mtls_enforcement.webhook[0]' <agent-pool-id>
+```
 
-- **Key Vault secrets.** Store each value as a secret in a vault that uses Azure RBAC, and pass the versionless secret IDs and the vault's resource ID. The module creates an identity for the job and grants it the Key Vault Secrets User role on the two secrets only. Applying the role assignments needs permission to assign roles on them. The key stays out of the Terraform state:
+The addresses in this section are for an apply from the `azure` directory. When your configuration calls the module, prefix them with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.scalr_agent_pool_mtls_enforcement.webhook[0]`.
 
-  ```hcl
-  scalr_agent_tls_key_vault = {
-    cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
-    key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
-    key_vault_id   = azurerm_key_vault.agent.id
-  }
-  ```
+The module can issue the certificate itself, or take one you issue.
+
+### Certificate issued by the module
+
+With `scalr_agent_mtls_enabled = true`, the module turns on mTLS enforcement for the pool, creates a private key and a CSR, and has Scalr sign the CSR, in one apply. The private key is kept in the Terraform state.
+
+Scalr signs the certificate with the default lifetime (90 days), see [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). Terraform does not renew it before expiry: an expired certificate is replaced only on the next apply, and agents cannot connect until then. Renew it before it expires:
+
+```shell
+tofu apply -replace='module.agent_pool.scalr_agent_pool_mtls_certificate.agent[0]'
+```
+
+Scalr signs a new certificate for the same key, and agents started afterwards use it. The replacement revokes the old certificate, so runs in progress can fail: renew it when no runs are in progress.
+
+### Your own certificate
+
+The module creates the agent pool, so issue the certificate for that pool:
+
+1. Apply the module.
+2. Create a private key and a CSR as described in [Agent mTLS](https://docs.scalr.io/docs/mtls).
+3. Sign the CSR with the API. The **Certificates** tab of the pool appears only after mTLS enforcement is on, and the module turns it on in the next apply, so do not turn it on yourself:
+
+   ```shell
+   jq -n --rawfile csr ~/.scalr-agent/ssl/scalr-agent.csr '{csr: $csr}' |
+     curl -sSf -X POST "https://<account>.scalr.io/api/iacp/v3/agent-pools/<agent-pool-id>/actions/sign-csr" \
+       -H "Authorization: Bearer $SCALR_TOKEN" -H "Content-Type: application/json" -d @- |
+     jq -r .certificate > ~/.scalr-agent/ssl/scalr-agent.crt
+   ```
+
+4. Set the certificate and the key in one of two ways and apply again:
+
+   - **Values.** The module stores them as job secrets. Terraform also keeps them in the state:
+
+     ```hcl
+     scalr_agent_tls = {
+       cert = file("~/.scalr-agent/ssl/scalr-agent.crt")
+       key  = file("~/.scalr-agent/ssl/scalr-agent.key")
+     }
+     ```
+
+   - **Key Vault secrets.** Store each value as a secret in a vault that uses Azure RBAC, and pass the versionless secret IDs and the vault's resource ID. The module creates an identity for the job and grants it the Key Vault Secrets User role on the two secrets only. Applying the role assignments needs permission to assign roles on them. The key stays out of the Terraform state:
+
+     ```hcl
+     scalr_agent_tls_key_vault = {
+       cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
+       key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
+       key_vault_id   = azurerm_key_vault.agent.id
+     }
+     ```
 
 With mTLS, `agent_environment` cannot set the `SCALR_AGENT_TLS_*` options.
 
