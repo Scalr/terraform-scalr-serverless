@@ -155,9 +155,11 @@ For production, choose and pin the agent version, such as `agent_image_tag = "x.
 
 When the agent pool [requires a client certificate](https://docs.scalr.io/docs/mtls), give the agents the certificate and its private key in PEM format. The module passes them to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` secrets. The agent image must support these options: see the [agent changelog](https://docs.scalr.io/docs/changelog).
 
-The agent connects to the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, which it takes from the agent pool token. Leave `scalr_url` unset. Any of the mTLS inputs below turns on mTLS enforcement for the pool and creates a new agent pool token for the agents, since a token created before enforcement points to the regular host. The existing token stays, so a failed apply leaves the agents a working token. Switching between the inputs keeps enforcement on. Removing all of them turns enforcement off, and the agents use the existing token again.
+The agent connects to the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, which it takes from the agent pool token. Leave `scalr_url` unset. Any of the mTLS inputs below turns on mTLS enforcement for the pool and creates a new agent pool token for the agents, since a token created before enforcement points to the regular host. The existing token stays. Switching between the inputs keeps enforcement on. Removing all of them turns enforcement off, and the agents use the existing token again.
 
-Scalr refuses to turn on enforcement while agents without a client certificate are online. If the apply fails for this reason, apply again when no runs are in progress.
+If the module fails to sign the certificate or to turn on enforcement, the agents keep connecting with the existing token. Scalr refuses to turn on enforcement while agents without a client certificate are online: apply again when no runs are in progress.
+
+If the apply fails after enforcement is on, for example when it creates the new token or stores it for the agents, agents cannot connect until an apply completes. Fix the cause and apply again, or remove the mTLS inputs and apply to turn enforcement off.
 
 If enforcement is already on for the pool, for example turned on in Scalr, the apply fails. Import it, then apply again:
 
