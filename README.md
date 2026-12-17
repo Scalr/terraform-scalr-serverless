@@ -44,6 +44,7 @@ flowchart LR
 ## Prerequisites
 
 - Terraform or OpenTofu 1.10 or later.
+- Scalr provider 3.23.0 or later, even for pools without mTLS.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 - Credentials for the cloud provider. On Azure, also set `ARM_SUBSCRIPTION_ID`.
 
@@ -66,7 +67,7 @@ terraform {
     }
     scalr = {
       source  = "scalr/scalr"
-      version = "~> 3.8"
+      version = "~> 3.23"
     }
   }
 }
@@ -122,7 +123,7 @@ terraform {
     }
     scalr = {
       source  = "scalr/scalr"
-      version = "~> 3.8"
+      version = "~> 3.23"
     }
   }
 }

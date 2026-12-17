@@ -69,7 +69,7 @@ terraform {
     }
     scalr = {
       source  = "scalr/scalr"
-      version = "~> 3.8"
+      version = "~> 3.23"
     }
   }
 }
@@ -320,7 +320,9 @@ az containerapp job logs show \
   --container scalr-agent --execution <execution-name>
 ```
 
-Check `SCALR_URL` and `SCALR_AGENT_TOKEN` in the job's environment. An apply sets both from the Scalr agent pool.
+Check that `SCALR_AGENT_TOKEN` references the `scalr-token` job secret. Without mTLS, check that `SCALR_URL` points to your Scalr account.
+
+With mTLS, the module leaves `SCALR_URL` unset by default so the agent uses the host from the token. If you set `scalr_url` or `agent_environment.SCALR_URL`, make sure it points to the account's mTLS host.
 
 ### Extra execution exits without a run
 
@@ -355,6 +357,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | ---- | ------- |
 | terraform | >= 1.10 |
 | azurerm | ~> 4.0 |
+| scalr | >= 3.23.0 |
 
 ### Modules
 

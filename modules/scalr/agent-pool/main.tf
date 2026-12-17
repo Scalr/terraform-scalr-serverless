@@ -1,9 +1,8 @@
 terraform {
   required_providers {
     scalr = {
-      source = "scalr/scalr"
-      # TODO: set the next provider release as the minimum version. It adds
-      # scalr_agent_pool_mtls_enforcement and scalr_agent_pool_mtls_certificate, SCALRCORE-42466.
+      source  = "scalr/scalr"
+      version = ">= 3.23.0"
     }
     tls = {
       source = "hashicorp/tls"

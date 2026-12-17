@@ -90,7 +90,7 @@ terraform {
     }
     scalr = {
       source  = "scalr/scalr"
-      version = "~> 3.8"
+      version = "~> 3.23"
     }
   }
 }
@@ -364,6 +364,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 | archive | ~> 2.0 |
 | aws | ~> 5.76 |
 | http | ~> 3.0 |
+| scalr | >= 3.23.0 |
 
 ### Providers
 

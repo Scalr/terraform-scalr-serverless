@@ -8,7 +8,8 @@ terraform {
       version = "~> 5.76"
     }
     scalr = {
-      source = "scalr/scalr"
+      source  = "scalr/scalr"
+      version = ">= 3.23.0"
     }
     http = {
       source  = "hashicorp/http"
