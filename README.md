@@ -14,6 +14,7 @@ The pool uses the serverless workflow: each webhook from Scalr starts a containe
   - [AWS](#aws)
   - [Azure](#azure)
 - [Upgrade](#upgrade)
+- [Uninstall](#uninstall)
 - [Versioning policy](#versioning-policy)
 - [Contributing](#contributing)
 - [License](#license)
@@ -180,6 +181,16 @@ To upgrade a deployment:
 To upgrade from a release before 0.1.0, which you applied from a clone of this repository, deploy a new pool with the module next to the old one, make it the default pool, and destroy the old deployment. [UPGRADE-0.1.0.md](docs/UPGRADE-0.1.0.md#side-by-side) describes this, and also a state migration for pools that many workspaces set explicitly.
 
 Releases follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor release can include breaking changes.
+
+## Uninstall
+
+Before you destroy a deployment, unlink its agent pool in Scalr. Scalr refuses to delete a pool that is the default pool of the account or of an environment, or is set on a workspace. The module does not manage these links, so `tofu destroy` cannot remove them.
+
+1. In Scalr, choose another default agent pool for the account and for each environment that uses this pool, and another pool for each workspace that sets it.
+2. Wait until the pool has no active runs.
+3. Run `tofu destroy`.
+
+If you skip step 1, the destroy deletes the agent pool token and then fails with an error such as `Agent pool ... is linked to environments`. The error shows only when the whole destroy ends, and the pool and the resources that depend on it remain. Unlink the pool and run `tofu destroy` again.
 
 ## Versioning policy
 
