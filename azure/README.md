@@ -133,7 +133,9 @@ The webhook policy embeds the agent container, including these values, and API M
 
 ### Agent image
 
-The module imports `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub, into the Container Registry, and the job runs the imported copy. The source registry must allow anonymous pulls.
+The module imports `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub, into the Container Registry, and the job runs the imported copy. Imports are anonymous by default.
+
+To authenticate with Docker Hub, set `docker_hub_credentials = { username = "myuser", token = var.docker_hub_token }` with a [read-only access token](https://docs.docker.com/security/access-tokens/). Protect saved plans because they can contain the token. Other registries must allow anonymous pulls.
 
 With `latest`, the first apply of each day imports the image again, so that plan shows the import replaced. Nothing runs between applies, so the job uses the image of the last apply.
 
@@ -284,7 +286,7 @@ The other commands use the default resource names. Replace them if you set `reso
 
 ### Apply fails while importing the agent image
 
-The module imports the agent image from Docker Hub into the registry. Docker Hub limits anonymous pulls, so the import tries three times before it fails with `TOOMANYREQUESTS`. Run `tofu apply` again later.
+If Docker Hub returns `TOOMANYREQUESTS`, [authenticate the import](#agent-image) or wait for the pull limit to reset, then run `tofu apply` again.
 
 With `The Azure CLI is not signed in`, the import found no sign-in. On your machine, run `az login`. In a Scalr workspace, link an [Azure provider configuration](https://docs.scalr.io/docs/azure) that uses a client secret or OIDC, and enable **Export provider configuration as shell variables into the run pipeline** on it.
 
@@ -378,8 +380,9 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | resource_group_name | Resource group name | `"scalr-serverless-rg"` |
 | name_prefix | Prefix for all resource names. API Management, the registry, and the storage account need names that are unique across Azure | `"scalr-agent"` |
 | agent_pool_name | Scalr agent pool name | `"azure-serverless"` |
-| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. The registry must allow anonymous pulls | `"scalr/agent"` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. Set `docker_hub_credentials` to authenticate with Docker Hub | `"scalr/agent"` |
 | agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, the first apply of each day imports the image again. See the versioning policy in the README | `"latest"` |
+| docker_hub_credentials | Docker Hub username and read-only access token for the [agent image](#agent-image) import. Other registries always use anonymous pulls | `null` |
 | container_cpu | CPU cores per job execution | `4` |
 | container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
 | job_timeout | Seconds a job execution can run before Container Apps stops it | `3600` |

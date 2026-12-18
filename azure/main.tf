@@ -23,6 +23,7 @@ locals {
     ? var.agent_image_registry
     : "docker.io/${var.agent_image_registry}"
   )
+  registry_credentials = startswith(lower(local.agent_image_repository), "docker.io/") ? var.docker_hub_credentials : null
 }
 
 module "resource_group" {
@@ -63,6 +64,7 @@ module "registry" {
   location            = var.azure_location
   resource_group_name = module.resource_group.name
   source_image        = "${local.agent_image_repository}:${var.agent_image_tag}"
+  source_credentials  = local.registry_credentials
   # The first apply of a day imports latest again.
   refresh_key = var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }

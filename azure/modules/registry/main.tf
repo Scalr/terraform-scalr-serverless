@@ -3,6 +3,7 @@ locals {
   # "scalr/agent:latest".
   image_ref       = regex("^[^/]+/(.+)$", var.source_image)[0]
   subscription_id = split("/", azurerm_container_registry.this.id)[2]
+  has_credentials = nonsensitive(var.source_credentials != null)
 }
 
 resource "azurerm_container_registry" "this" {
@@ -23,7 +24,7 @@ resource "azurerm_container_registry" "this" {
   # checkov:skip=CKV_AZURE_237:Dedicated data endpoints require Premium SKU
 }
 
-# Import the image from Docker Hub into ACR so ACI pulls within Azure's network.
+# Import the image into ACR so the Container Apps job pulls from Azure.
 resource "terraform_data" "import_image" {
   # A change of refresh_key, such as a new day, imports the image again, so a moving tag such as
   # latest is refreshed.
@@ -39,16 +40,19 @@ resource "terraform_data" "import_image" {
     # configuration directory. Otherwise it uses the existing `az login`.
     # The credential goes to az as a file (@path), so it does not show in the process list. The
     # temporary directory also holds the session that az stores, and the script removes it on exit.
-    # The import pulls anonymously from shared Azure addresses, so Docker Hub may throttle it.
     interpreter = ["/bin/sh", "-c"]
     environment = {
       SUBSCRIPTION_ID = local.subscription_id
       REGISTRY_NAME   = azurerm_container_registry.this.name
       SOURCE_IMAGE    = var.source_image
       IMAGE_REF       = local.image_ref
+      SOURCE_USERNAME = local.has_credentials ? var.source_credentials.username : ""
+      SOURCE_TOKEN    = local.has_credentials ? var.source_credentials.token : ""
     }
     command = <<-EOT
       set -u
+      source_token=$SOURCE_TOKEN
+      unset SOURCE_TOKEN
       if [ -n "$${ARM_CLIENT_ID:-}" ] && [ -n "$${ARM_TENANT_ID:-}" ]; then
         credential_flag=""
         if [ -n "$${ARM_CLIENT_SECRET:-}" ]; then
@@ -80,9 +84,14 @@ resource "terraform_data" "import_image" {
         echo "See https://github.com/Scalr/terraform-scalr-serverless/blob/main/azure/README.md#apply-fails-while-importing-the-agent-image" >&2
         exit 1
       fi
+      # The Azure CLI reads @- from stdin. Keep the token out of the command line on every attempt.
+      set --
+      if [ -n "$SOURCE_USERNAME" ]; then
+        set -- --username "$SOURCE_USERNAME" --password @-
+      fi
       for attempt in 1 2 3; do
-        az acr import --subscription "$SUBSCRIPTION_ID" --name "$REGISTRY_NAME" \
-          --source "$SOURCE_IMAGE" --image "$IMAGE_REF" --force && exit 0
+        printf '%s' "$source_token" | az acr import --subscription "$SUBSCRIPTION_ID" --name "$REGISTRY_NAME" \
+          --source "$SOURCE_IMAGE" --image "$IMAGE_REF" --force "$@" && exit 0
         echo "Image import attempt $attempt failed" >&2
         [ "$attempt" -lt 3 ] && sleep 30
       done

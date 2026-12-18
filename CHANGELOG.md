@@ -16,6 +16,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS and Azure:** set `scalr_agent_mtls_enabled = true` to have Scalr issue a client certificate, or supply your own certificate and key with `scalr_agent_tls`. Either option enables mTLS enforcement and creates a token for the mTLS host. Agent mTLS with these modules requires agent 1.17.0 or later.
 - **AWS:** use [`scalr_agent_tls_secrets`](aws/README.md#agent-mtls) to enable mTLS with an existing certificate and key in Secrets Manager.
 - **Azure:** use [`scalr_agent_tls_key_vault`](azure/README.md#agent-mtls) to enable mTLS with an existing certificate and key in Key Vault. The job's managed identity can read only those two secrets. The secret IDs must be versionless and belong to the `key_vault_id` vault.
+- **Azure:** set [`docker_hub_credentials`](azure/README.md#agent-image) to import the agent image with a Docker Hub username and read-only access token.
 
 ### Fixed
 

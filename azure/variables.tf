@@ -24,7 +24,7 @@ variable "agent_pool_name" {
 
 variable "agent_image_registry" {
   type        = string
-  description = "Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. The registry must allow anonymous pulls"
+  description = "Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. Set `docker_hub_credentials` to authenticate with Docker Hub"
   default     = "scalr/agent"
 
   validation {
@@ -41,6 +41,24 @@ variable "agent_image_tag" {
   validation {
     condition     = can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.agent_image_tag))
     error_message = "agent_image_tag must be an image tag, such as x.y.z or latest."
+  }
+}
+
+variable "docker_hub_credentials" {
+  type = object({
+    username = string
+    token    = string
+  })
+  description = "Docker Hub username and read-only access token for the [agent image](#agent-image) import. Other registries always use anonymous pulls"
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition = var.docker_hub_credentials == null || (
+      try(trimspace(var.docker_hub_credentials.username), "") != "" &&
+      try(trimspace(var.docker_hub_credentials.token), "") != ""
+    )
+    error_message = "Set both the username and the token of docker_hub_credentials."
   }
 }
 

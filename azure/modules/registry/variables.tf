@@ -18,6 +18,16 @@ variable "source_image" {
   type        = string
 }
 
+variable "source_credentials" {
+  type = object({
+    username = string
+    token    = string
+  })
+  description = "Credentials for the source registry during import"
+  default     = null
+  sensitive   = true
+}
+
 variable "refresh_key" {
   description = "A change of this value imports the image again"
   type        = string

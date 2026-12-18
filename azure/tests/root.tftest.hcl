@@ -105,3 +105,40 @@ run "agent_mtls_key_vault_rejects_a_versioned_secret" {
 
   expect_failures = [var.scalr_agent_tls_key_vault]
 }
+
+run "default_image_uses_docker_hub_credentials" {
+  command = plan
+
+  variables {
+    docker_hub_credentials = { username = "reader", token = "test-token" }
+  }
+
+  assert {
+    condition     = local.registry_credentials == var.docker_hub_credentials
+    error_message = "The default agent image must use the supplied Docker Hub credentials."
+  }
+}
+
+run "other_registries_never_receive_docker_hub_credentials" {
+  command = plan
+
+  variables {
+    agent_image_registry   = "docker.io.example.com/acme/agent"
+    docker_hub_credentials = { username = "reader", token = "test-token" }
+  }
+
+  assert {
+    condition     = local.registry_credentials == null
+    error_message = "Only docker.io can receive Docker Hub credentials."
+  }
+}
+
+run "docker_hub_credentials_require_a_token" {
+  command = plan
+
+  variables {
+    docker_hub_credentials = { username = "reader", token = " " }
+  }
+
+  expect_failures = [var.docker_hub_credentials]
+}
