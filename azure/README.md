@@ -143,43 +143,41 @@ For production, choose and pin the agent version, such as `agent_image_tag = "x.
 
 ## Agent mTLS
 
-When the agent pool [requires a client certificate](https://docs.scalr.io/docs/mtls), give the agents the certificate and its private key in PEM format. The module passes them to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` job secrets. These options need agent 1.17.0 or later. An older agent ignores them and cannot connect to the mTLS host.
+With [agent mTLS](https://docs.scalr.io/docs/mtls), the agent pool accepts only agents that present a client certificate issued for that pool. The module turns on mTLS enforcement for the pool and passes the certificate and its private key in PEM format to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` job secrets.
 
-The agent connects to the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, which it takes from the agent pool token. Leave `scalr_url` unset. Any of the mTLS inputs below turns on mTLS enforcement for the pool and creates a new agent pool token for the agents, since a token created before enforcement points to the regular host. The existing token stays. Switching between the inputs keeps enforcement on. Removing all of them turns enforcement off, and the agents use the existing token again.
+Agent mTLS needs agent 1.17.0 or later. An older agent ignores these options and cannot connect to the mTLS host. See also the Scalr [requirements](https://docs.scalr.io/docs/mtls#requirements).
 
-If the module fails to sign the certificate or to turn on enforcement, the agents keep connecting with the existing token. Scalr refuses to turn on enforcement while agents without a client certificate are online: apply again when no runs are in progress.
+Set one of these inputs. Each of them turns on mTLS:
 
-If the apply fails after enforcement is on, for example when it creates the new token or stores it for the agents, agents cannot connect until an apply completes. Fix the cause and apply again, or remove the mTLS inputs and apply to turn enforcement off.
+| Input | Certificate | Where the private key is kept |
+| --- | --- | --- |
+| `scalr_agent_mtls_enabled` | The module issues it in the same apply | The Terraform state and the job secrets |
+| `scalr_agent_tls` | You issue it and pass the PEM values | The Terraform state and the job secrets |
+| `scalr_agent_tls_key_vault` | You issue it and store it in Key Vault | Only your Key Vault secrets |
 
-If enforcement is already on for the pool, for example turned on in Scalr, the apply fails. Import it, then apply again:
-
-```shell
-tofu import 'module.agent_pool.scalr_agent_pool_mtls_enforcement.webhook[0]' <agent-pool-id>
-```
-
-The addresses in this section are for an apply from the `azure` directory. When your configuration calls the module, prefix them with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.scalr_agent_pool_mtls_enforcement.webhook[0]`.
-
-The module can issue the certificate itself, or take one you issue.
+Scalr refuses to turn on mTLS enforcement while agents without a client certificate are online. Apply an mTLS input when no runs are in progress.
 
 ### Certificate issued by the module
 
-With `scalr_agent_mtls_enabled = true`, the module turns on mTLS enforcement for the pool, creates a private key and a CSR, and has Scalr sign the CSR, in one apply. The private key is kept in the Terraform state.
+Set `scalr_agent_mtls_enabled = true` and apply. In one apply, the module creates a private key and a CSR, has Scalr sign the CSR, and turns on mTLS enforcement for the pool.
 
-Scalr signs the certificate with the default lifetime (90 days), see [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). Terraform does not renew it before expiry: an expired certificate is replaced only on the next apply, and agents cannot connect until then. Renew it before it expires:
+Scalr signs the certificate with the default lifetime of 90 days. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). Terraform does not renew the certificate before it expires. An expired certificate is replaced only on the next apply, and agents cannot connect until then. Renew it before it expires:
 
 ```shell
 tofu apply -replace='module.agent_pool.scalr_agent_pool_mtls_certificate.agent[0]'
 ```
 
-Scalr signs a new certificate for the same key, and agents started afterwards use it. The replacement revokes the old certificate, so runs in progress can fail: renew it when no runs are in progress.
+Scalr signs a new certificate for the same key, and agents started afterwards use it. The replacement revokes the old certificate, so runs in progress can fail. Renew the certificate when no runs are in progress.
+
+The resource addresses in this section are for an apply from the `azure` directory. When your configuration calls the module, prefix them with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.scalr_agent_pool_mtls_certificate.agent[0]`.
 
 ### Your own certificate
 
-The module creates the agent pool, so issue the certificate for that pool:
+The module creates the agent pool, so issue the certificate for that pool after the first apply:
 
-1. Apply the module.
-2. Create a private key and a CSR as described in [Agent mTLS](https://docs.scalr.io/docs/mtls).
-3. Sign the CSR with the API. The **Certificates** tab of the pool appears only after mTLS enforcement is on, and the module turns it on in the next apply, so do not turn it on yourself:
+1. Apply the module without the mTLS inputs.
+2. Create a private key and a CSR as described in [Generate a keypair and CSR](https://docs.scalr.io/docs/mtls#2-generate-a-keypair-and-csr).
+3. Sign the CSR with the API. Do not turn on mTLS for the pool in Scalr, because the module turns it on in the next apply. Until then, the pool has no **Certificates** tab to upload the CSR. Take `<agent-pool-id>` from the `agent_pool_id` output:
 
    ```shell
    jq -n --rawfile csr ~/.scalr-agent/ssl/scalr-agent.csr '{csr: $csr}' |
@@ -211,9 +209,32 @@ The module creates the agent pool, so issue the certificate for that pool:
 
 With mTLS, `agent_environment` cannot set the `SCALR_AGENT_TLS_*` options.
 
-Runs execute in the agent container as the agent user, so they can read the private key and use the job's identity. Use separate pools and certificates for workloads that must not share them.
+To rotate the certificate, issue a new one for the same pool and replace the old values:
 
-To rotate the certificate, update the Key Vault secrets. Container Apps refreshes versionless references within 30 minutes, and later executions use the new values. With values, apply the module again. A task that starts between the updates of the certificate and the key gets a mismatched pair and fails to start, so update them when no runs are starting.
+- **`scalr_agent_tls_key_vault`:** update both Key Vault secrets. Container Apps refreshes versionless references within 30 minutes, and later executions use the new values.
+- **`scalr_agent_tls`:** change the values and apply the module again.
+
+A job execution that starts between the updates of the certificate and the key gets a mismatched pair and fails to start. Update them when no runs are starting.
+
+### Pool token and Scalr URL
+
+A pool token holds the Scalr host that the agent connects to, and a token created before mTLS enforcement points to the regular host. When an mTLS input is set, the module creates a second agent pool token after it turns on enforcement and gives that token to the agents. The agent takes the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, from it. Leave `scalr_url` unset.
+
+The first token stays. Switching between the mTLS inputs keeps enforcement on. Removing all of them turns enforcement off, and the agents use the first token again.
+
+### Recover from a failed apply
+
+- **Signing the certificate or turning on enforcement fails.** The agents keep connecting with the first token. If Scalr reports agents without a client certificate, apply again when no runs are in progress.
+- **The apply fails after enforcement is on**, for example when it creates the second token or stores it for the agents. Agents cannot connect until an apply completes. Fix the cause and apply again, or remove the mTLS inputs and apply to turn enforcement off.
+- **Enforcement is already on for the pool**, for example turned on in Scalr. The apply fails. Import the enforcement, then apply again:
+
+  ```shell
+  tofu import 'module.agent_pool.scalr_agent_pool_mtls_enforcement.webhook[0]' <agent-pool-id>
+  ```
+
+### Access to the private key
+
+Runs execute in the agent container as the agent user, so they can read the private key and use the job's identity. Use separate pools and certificates for workloads that must not share them.
 
 ## Cache persistence
 
