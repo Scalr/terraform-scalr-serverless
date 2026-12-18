@@ -40,6 +40,18 @@ variables {
   runtime           = "python3.13"
   timeout           = 30
   memory_size       = 128
+
+  # Inputs of the ECS module runs.
+  vpc_id              = "vpc-0123456789abcdef0"
+  security_group_name = "scalr-agent-tasks"
+  task_name           = "scalr-agent-run"
+  image               = "scalr/agent:latest"
+  scalr_url           = "https://example.scalr.io"
+  scalr_agent_token   = "token"
+  limit_cpu           = 4096
+  limit_memory        = 8192
+  task_stop_timeout   = 120
+  agent_environment   = {}
 }
 
 run "scalr_allowlist_is_parsed_into_cidrs" {
@@ -242,19 +254,6 @@ run "agent_without_mtls_reads_only_the_token_secret" {
     source = "./modules/ecs"
   }
 
-  variables {
-    vpc_id              = "vpc-0123456789abcdef0"
-    security_group_name = "scalr-agent-tasks"
-    task_name           = "scalr-agent-run"
-    image               = "scalr/agent:latest"
-    scalr_url           = "https://example.scalr.io"
-    scalr_agent_token   = "token"
-    limit_cpu           = 4096
-    limit_memory        = 8192
-    task_stop_timeout   = 120
-    agent_environment   = {}
-  }
-
   assert {
     condition     = [for secret in jsondecode(aws_ecs_task_definition.webhook.container_definitions)[0].secrets : secret.name] == ["SCALR_AGENT_TOKEN"]
     error_message = "Without mTLS, the agent must get only the token secret."
@@ -274,17 +273,7 @@ run "agent_mtls_values_are_stored_as_secrets" {
   }
 
   variables {
-    vpc_id              = "vpc-0123456789abcdef0"
-    security_group_name = "scalr-agent-tasks"
-    task_name           = "scalr-agent-run"
-    image               = "scalr/agent:latest"
-    scalr_url           = "https://example.scalr.io"
-    scalr_agent_token   = "token"
-    limit_cpu           = 4096
-    limit_memory        = 8192
-    task_stop_timeout   = 120
-    agent_environment   = {}
-    tls                 = { cert = "client-cert-pem", key = "client-key-pem" }
+    tls = { cert = "client-cert-pem", key = "client-key-pem" }
   }
 
   assert {
@@ -311,16 +300,6 @@ run "agent_mtls_existing_secrets_are_read_by_the_task" {
   }
 
   variables {
-    vpc_id              = "vpc-0123456789abcdef0"
-    security_group_name = "scalr-agent-tasks"
-    task_name           = "scalr-agent-run"
-    image               = "scalr/agent:latest"
-    scalr_url           = "https://example.scalr.io"
-    scalr_agent_token   = "token"
-    limit_cpu           = 4096
-    limit_memory        = 8192
-    task_stop_timeout   = 120
-    agent_environment   = {}
     tls_secrets = {
       cert_secret_arn = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-cert-AbCdEf"
       key_secret_arn  = "arn:aws:secretsmanager:us-east-1:123456789012:secret:agent-key-AbCdEf"
@@ -354,7 +333,7 @@ run "agent_mtls_existing_secrets_are_read_by_the_task" {
   }
 }
 
-run "agent_mtls_reserves_the_tls_options" {
+run "agent_mtls_reserves_the_tls_options_in_any_letter_case" {
   command = plan
 
   module {
@@ -362,16 +341,6 @@ run "agent_mtls_reserves_the_tls_options" {
   }
 
   variables {
-    vpc_id              = "vpc-0123456789abcdef0"
-    security_group_name = "scalr-agent-tasks"
-    task_name           = "scalr-agent-run"
-    image               = "scalr/agent:latest"
-    scalr_url           = "https://example.scalr.io"
-    scalr_agent_token   = "token"
-    limit_cpu           = 4096
-    limit_memory        = 8192
-    task_stop_timeout   = 120
-    # The agent reads option names in any case.
     agent_environment = { scalr_agent_tls_key_file = "/etc/scalr-agent/old.key" }
     tls               = { cert = "client-cert-pem", key = "client-key-pem" }
   }

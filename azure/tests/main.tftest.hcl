@@ -178,7 +178,7 @@ run "agent_mtls_key_vault_grants_only_the_two_secrets" {
   }
 }
 
-run "agent_mtls_reserves_the_tls_options" {
+run "agent_mtls_reserves_the_deprecated_tls_option_names" {
   command = plan
 
   module {

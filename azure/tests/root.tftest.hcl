@@ -69,7 +69,6 @@ run "agent_mtls_requires_both_the_certificate_and_the_key" {
   expect_failures = [var.scalr_agent_tls]
 }
 
-# The module-issued certificate and key are unknown until apply.
 run "agent_mtls_plans_with_a_module_issued_certificate" {
   command = plan
 
