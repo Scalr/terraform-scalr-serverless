@@ -151,7 +151,7 @@ Set one of these inputs. Each of them turns on mTLS:
 
 | Input | Certificate | Where the private key is kept |
 | --- | --- | --- |
-| `scalr_agent_mtls_enabled` | The module issues it in the same apply and renews it on later applies | The Terraform state and the job secrets |
+| `scalr_agent_mtls_enabled` | The module issues it in the same apply and renews it on an apply in the last 7 days before it expires | The Terraform state and the job secrets |
 | `scalr_agent_tls` | You issue and rotate it, and pass the PEM values | The Terraform state and the job secrets |
 | `scalr_agent_tls_key_vault` | You issue and rotate it, and store it in Key Vault | Only your Key Vault secrets |
 
@@ -161,19 +161,20 @@ Scalr refuses to turn on mTLS enforcement while agents without a client certific
 
 Set `scalr_agent_mtls_enabled = true` and apply. In one apply, the module creates a private key and a CSR, has Scalr sign the CSR, and turns on mTLS enforcement for the pool.
 
-The certificate is valid for 90 days. Nothing renews it between applies. The first apply in the last 7 days before it expires, or after it expires, replaces the private key and the certificate. To keep the certificate valid, apply the module at least once in that week, for example with a scheduled run of its workspace. Without an apply, the certificate expires and agents cannot connect until the next one.
+The certificate is valid for 90 days. Nothing renews it between applies. The first apply in the last 7 days before it expires, or after it expires, renews it. The module creates a new private key, Scalr signs a certificate for it, and the module revokes the old certificate. Agents started afterwards use the new pair.
 
-Run the renewal on another agent pool. The renewal revokes the old certificate, so a run on this pool loses its connection to Scalr during its own apply. After the certificate expires, a run on this pool cannot start.
+To keep the certificate valid, apply the module at least once in that week, for example with a scheduled run of its workspace. Create the plan in that week too, because a plan saved earlier does not contain the renewal. Without an apply, the certificate expires, and agents cannot connect until you apply the module.
 
-Create the plan in the last 7 days too, and apply it before the certificate expires. A plan saved earlier does not contain the renewal.
+A renewal revokes the certificate that running agents use:
+
+- Apply the module when no runs are in progress on the pool. A plan that contains a renewal shows `scalr_agent_pool_mtls_certificate.agent[0]` as replaced.
+- Do not run that apply on this agent pool. A run on this pool loses its connection to Scalr during its own apply, and it cannot start after the certificate expires.
 
 To renew the certificate earlier, or when its private key may be compromised, start a new 90-day period:
 
 ```shell
 tofu apply -replace='module.agent_pool.time_rotating.agent_certificate[0]'
 ```
-
-In both cases the module creates a new private key and Scalr signs a certificate for it. Agents started afterwards use them. The replacement revokes the old certificate, so runs in progress can fail. If the plan shows `scalr_agent_pool_mtls_certificate.agent[0]` as replaced, apply it when no runs are in progress.
 
 The resource addresses in this section are for an apply from the `azure` directory. When your configuration calls the module, prefix them with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.time_rotating.agent_certificate[0]`.
 
@@ -219,6 +220,8 @@ Nothing renews your own certificate. Note when it expires, which the **Certifica
 
 - **`scalr_agent_tls_key_vault`:** update both Key Vault secrets. Container Apps refreshes versionless references within 30 minutes, and later executions use the new values. A job execution that starts between the two updates gets a mismatched pair and fails to start, so update them when no runs are starting.
 - **`scalr_agent_tls`:** change the values and apply the module again. The job gets both values in one update, so an execution gets a matching pair.
+
+Verify that a new run uses the new certificate. Wait for all runs started with the old certificate to finish, then revoke it on the **Certificates** tab.
 
 ### Pool token and Scalr URL
 
