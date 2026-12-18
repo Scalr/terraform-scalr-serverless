@@ -198,6 +198,17 @@ resource "aws_ecs_task_definition" "webhook" {
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
   task_role_arn            = aws_iam_role.ecs_task_role.arn
 
+  # Lambda launches the latest active revision. Keep the current one until ECS can read the new secrets.
+  depends_on = [
+    aws_secretsmanager_secret_version.scalr_agent_token,
+    aws_secretsmanager_secret_version.tls,
+    aws_iam_role_policy.ecs_task_execution_secrets,
+  ]
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
   dynamic "volume" {
     for_each = var.efs_file_system_id != null ? [1] : []
     content {
