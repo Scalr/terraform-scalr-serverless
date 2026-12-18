@@ -29,7 +29,7 @@ variables {
   container_memory_gb = 8
   job_timeout         = 3600
   agent_environment   = {}
-  launcher_version    = "0.1.0"
+  launcher_version    = "0.2.0"
 }
 
 run "webhook_starts_a_single_run_agent" {

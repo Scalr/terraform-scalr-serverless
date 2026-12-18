@@ -79,7 +79,7 @@ For the Terraform and provider versions, see [Requirements](#requirements).
 
 ## Installation
 
-Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
+Add the module to your configuration and apply it. Replace `v0.2.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
 ```hcl
 terraform {
@@ -100,7 +100,7 @@ provider "aws" {
 }
 
 module "scalr_serverless_agent_pool" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.2.0" # Pin a release tag
 
   agent_pool_name  = "aws-serverless" # Scalr pool name
   ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU

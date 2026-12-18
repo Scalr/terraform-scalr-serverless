@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 
 LOG = logging.getLogger(__name__)
 
-LAUNCHER_VERSION = "0.1.0"
+LAUNCHER_VERSION = "0.2.0"
 """The launcher contract version this launcher implements, reported in the Scalr-Launcher-Version
 response header. See https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions."""
 LAUNCHER_TYPE = "scalr-aws-lambda"

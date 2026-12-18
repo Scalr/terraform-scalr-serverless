@@ -16,7 +16,7 @@ terraform {
 locals {
   # The launcher contract version the webhook implements, reported in the Scalr-Launcher-Version
   # response header. See https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions.
-  launcher_version = "0.1.0"
+  launcher_version = "0.2.0"
   # A repository without a registry host is on Docker Hub.
   agent_image_repository = (
     can(regex("^([^/]*[.:][^/]*|localhost)/", var.agent_image_registry))

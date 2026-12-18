@@ -18,6 +18,10 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **Azure:** use [`scalr_agent_tls_key_vault`](azure/README.md#agent-mtls) to enable mTLS with an existing certificate and key in Key Vault. The job's managed identity can read only those two secrets. The secret IDs must be versionless and belong to the `key_vault_id` vault.
 - **Azure:** set [`docker_hub_credentials`](azure/README.md#agent-image) to import the agent image with a Docker Hub username and read-only access token.
 
+### Changed
+
+- **AWS and Azure:** Both launchers now report `Scalr-Launcher-Version: 0.2.0`. The webhook API is unchanged. Launchers reporting `0.1.0` remain compatible.
+
 ### Fixed
 
 - **Azure:** A trailing slash in `key_vault_id` no longer produces invalid role assignment scopes for the agent's mTLS secrets.

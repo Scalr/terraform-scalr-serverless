@@ -58,7 +58,7 @@ For the Terraform and provider versions, see [Requirements](#requirements).
 
 ## Installation
 
-Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
+Add the module to your configuration and apply it. Replace `v0.2.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
 ```hcl
 terraform {
@@ -80,7 +80,7 @@ provider "azurerm" {
 }
 
 module "scalr_serverless_agent_pool" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.2.0" # Pin a release tag
 
   name_prefix         = "scalr-acme"       # Globally unique name prefix
   azure_location      = "eastus"           # Azure region

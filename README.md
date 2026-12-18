@@ -51,7 +51,7 @@ flowchart LR
 
 ## Quick start
 
-Add the module of your platform to your configuration and apply it. The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases), and see [examples](examples) for a complete configuration of each platform.
+Add the module of your platform to your configuration and apply it. The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. Replace `v0.2.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases), and see [examples](examples) for a complete configuration of each platform.
 
 ### AWS
 
@@ -78,7 +78,7 @@ provider "aws" {
 }
 
 module "scalr_serverless_agent_pool" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.2.0" # Pin a release tag
 
   agent_pool_name  = "aws-serverless" # Scalr pool name
   ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
@@ -135,7 +135,7 @@ provider "azurerm" {
 }
 
 module "scalr_serverless_agent_pool" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.2.0" # Pin a release tag
 
   name_prefix         = "scalr-acme"       # Globally unique name prefix
   azure_location      = "eastus"           # Azure region
@@ -170,7 +170,7 @@ See the [Azure guide](azure/README.md) for full documentation.
 
 ## Upgrade
 
-To get notified of new releases, watch this repository on GitHub and choose **Custom** > **Releases**. Scalr also shows a notice on the agent pool page when the serverless module version, reported by the [launcher](https://docs.scalr.io/docs/serverless-webhooks#launcher-requirements) in the `Scalr-Launcher-Version` response header, is out of date.
+To get notified of new releases, watch this repository on GitHub and choose **Custom** > **Releases**. Scalr shows a notice on the agent pool page if the [launcher](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions) reports a version below the supported minimum or omits the `Scalr-Launcher-Version` header.
 
 To upgrade a deployment:
 
