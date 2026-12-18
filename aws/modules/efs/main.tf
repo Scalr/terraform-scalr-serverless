@@ -1,3 +1,12 @@
+terraform {
+  required_providers {
+    time = {
+      source  = "hashicorp/time"
+      version = ">= 0.5.0"
+    }
+  }
+}
+
 resource "aws_efs_file_system" "cache" {
   creation_token = "${var.name}-cache"
 
@@ -26,6 +35,16 @@ resource "aws_efs_mount_target" "cache" {
   file_system_id  = aws_efs_file_system.cache.id
   subnet_id       = var.subnet_ids[count.index]
   security_groups = [aws_security_group.efs.id]
+}
+
+# AWS recommends waiting 90 seconds for mount target DNS records to propagate.
+# https://docs.aws.amazon.com/efs/latest/ug/mounting-fs-mount-cmd-dns-name.html
+resource "time_sleep" "efs_dns" {
+  create_duration = "90s"
+
+  triggers = {
+    mount_target_ids = join(",", aws_efs_mount_target.cache[*].id)
+  }
 }
 
 resource "aws_security_group" "efs" {

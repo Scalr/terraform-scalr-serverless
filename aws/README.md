@@ -247,6 +247,7 @@ Drawbacks:
 
 - All runs of the pool share the cache, including the binaries that later runs execute. A run in one workspace can change what runs in other workspaces execute. Enable the cache only for a pool whose workspaces share one security perimeter, and use a separate pool for workspaces that must stay isolated.
 - The file system adds cost. See [Cost estimate](#cost-estimate).
+- After creating EFS mount targets, the module waits 90 seconds for DNS propagation, as [AWS recommends](https://docs.aws.amazon.com/efs/latest/ug/mounting-fs-mount-cmd-dns-name.html).
 - All runs share the throughput of the file system, so many concurrent runs can slow each other down.
 
 The `scalr_agent_cache_throughput_mode` variable sets the EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes). The default `elastic` mode scales with the runs and bills for the data they read and write. The `provisioned` mode bills for a fixed throughput every hour, even with no runs.

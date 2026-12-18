@@ -139,6 +139,28 @@ run "lambda_rejects_runtimes_before_python_3_11" {
   expect_failures = [var.runtime]
 }
 
+run "cache_waits_for_mount_target_dns" {
+  command = plan
+
+  module {
+    source = "./modules/efs"
+  }
+
+  variables {
+    vpc_id          = "vpc-0123456789abcdef0"
+    vpc_cidr        = "10.0.0.0/16"
+    throughput_mode = "elastic"
+  }
+
+  assert {
+    condition = (
+      time_sleep.efs_dns.create_duration == "90s" &&
+      time_sleep.efs_dns.triggers["mount_target_ids"] == join(",", aws_efs_mount_target.cache[*].id)
+    )
+    error_message = "Wait 90 seconds for EFS DNS whenever the mount targets change."
+  }
+}
+
 run "cache_bills_provisioned_throughput_only_in_provisioned_mode" {
   command = plan
 

@@ -4,6 +4,14 @@ This file lists the changes that affect deployments of the AWS and Azure modules
 
 Each entry names the platform it affects. A breaking entry says what to do before you apply the new version.
 
+## [0.2.0](https://github.com/Scalr/terraform-scalr-serverless/tree/v0.2.0) (Unreleased)
+
+### Fixed
+
+- **AWS:** The first run could fail to resolve the EFS hostname. With the cache enabled, the module waits 90 seconds after creating or replacing mount targets. Existing caches also incur this wait once on upgrade.
+
+[Full Changelog](https://github.com/Scalr/terraform-scalr-serverless/compare/v0.1.0...v0.2.0)
+
 ## [0.1.0](https://github.com/Scalr/terraform-scalr-serverless/tree/v0.1.0) (2026-12-15)
 
 ### Breaking
