@@ -15,7 +15,7 @@ output "admin_password" {
 }
 
 output "image" {
-  description = "Full ACR image reference (ready for ACI)"
+  description = "ACR image reference for the Container Apps job"
   value       = "${azurerm_container_registry.this.login_server}/${local.image_ref}"
   depends_on  = [terraform_data.import_image]
 }

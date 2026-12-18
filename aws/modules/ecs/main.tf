@@ -83,24 +83,22 @@ locals {
     key  = var.tls_secrets.key_secret_arn
   } : { for name, secret in aws_secretsmanager_secret.tls : name => secret.arn }
 
-  # ECS reads the latest value of each secret at task start.
-  agent_secrets = merge(
+  agent_secret_arns = merge(
     { SCALR_AGENT_TOKEN = aws_secretsmanager_secret.scalr_agent_token.arn },
     { for name, arn in local.tls_secret_arns : "SCALR_AGENT_TLS_${upper(name)}" => arn },
   )
 
-  # The certificate and the key the module stores change together. A task definition names their
-  # versions, so a task never starts with the new one of the pair and the old other.
-  tls_secret_version_ids = {
+  # Pin the managed certificate and key together so a task cannot mix versions during rotation.
+  agent_secret_refs = merge(local.agent_secret_arns, {
     for name, version in aws_secretsmanager_secret_version.tls :
-    "SCALR_AGENT_TLS_${upper(name)}" => version.version_id
-  }
+    "SCALR_AGENT_TLS_${upper(name)}" => "${local.tls_secret_arns[name]}:::${version.version_id}"
+  })
 
   # Preserve the single ARN in existing policies. JSON keeps the two branches the same type.
   secret_resources_json = (
     length(local.tls_secret_arns) == 0
     ? jsonencode(aws_secretsmanager_secret.scalr_agent_token.arn)
-    : jsonencode(values(local.agent_secrets))
+    : jsonencode(values(local.agent_secret_arns))
   )
 }
 
@@ -238,10 +236,7 @@ resource "aws_ecs_task_definition" "webhook" {
       image     = var.image
       essential = true
 
-      secrets = [for name, arn in local.agent_secrets : {
-        name      = name
-        valueFrom = try("${arn}:::${local.tls_secret_version_ids[name]}", arn)
-      }]
+      secrets = [for name, ref in local.agent_secret_refs : { name = name, valueFrom = ref }]
 
       environment = [for name, value in local.agent_environment : { name = name, value = value }]
 

@@ -71,7 +71,7 @@ module "registry" {
   source_image        = local.agent_image
   source_credentials  = local.registry_credentials
   # The first apply of a day imports latest again.
-  refresh_key = var.agent_image_digest == null && var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
+  refresh_key = endswith(local.agent_image, ":latest") ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }
 
 module "agent_pool" {

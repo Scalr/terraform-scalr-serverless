@@ -182,7 +182,11 @@ variable "scalr_agent_tls" {
   }
 
   validation {
-    condition     = var.scalr_agent_tls == null || (try(trimspace(var.scalr_agent_tls.cert), "") != "" && try(trimspace(var.scalr_agent_tls.key), "") != "")
+    condition = var.scalr_agent_tls == null || try(
+      trimspace(var.scalr_agent_tls.cert) != "" &&
+      trimspace(var.scalr_agent_tls.key) != "",
+      false,
+    )
     error_message = "Set both the cert and the key of scalr_agent_tls."
   }
 }
@@ -197,7 +201,11 @@ variable "scalr_agent_tls_secrets" {
   default     = null
 
   validation {
-    condition     = var.scalr_agent_tls_secrets == null || (try(trimspace(var.scalr_agent_tls_secrets.cert_secret_arn), "") != "" && try(trimspace(var.scalr_agent_tls_secrets.key_secret_arn), "") != "")
+    condition = var.scalr_agent_tls_secrets == null || try(
+      trimspace(var.scalr_agent_tls_secrets.cert_secret_arn) != "" &&
+      trimspace(var.scalr_agent_tls_secrets.key_secret_arn) != "",
+      false,
+    )
     error_message = "Set both cert_secret_arn and key_secret_arn of scalr_agent_tls_secrets."
   }
 }

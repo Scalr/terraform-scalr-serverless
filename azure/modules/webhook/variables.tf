@@ -105,12 +105,18 @@ variable "agent_environment" {
   description = "Extra environment variables for the agent container, such as SCALR_AGENT_* options. Values are not secret"
 
   validation {
-    condition     = length(setintersection([for name in keys(var.agent_environment) : upper(name)], ["SCALR_AGENT_TOKEN", "SCALR_AGENT_SINGLE"])) == 0
+    condition = alltrue([
+      for name in keys(var.agent_environment) :
+      !contains(["SCALR_AGENT_TOKEN", "SCALR_AGENT_SINGLE"], upper(name))
+    ])
     error_message = "agent_environment cannot set SCALR_AGENT_TOKEN or SCALR_AGENT_SINGLE. The module sets them."
   }
 
   validation {
-    condition     = (var.tls == null && var.tls_key_vault == null) || length(setintersection([for name in keys(var.agent_environment) : upper(name)], ["SCALR_AGENT_TLS_CERT", "SCALR_AGENT_TLS_KEY", "SCALR_AGENT_TLS_CERT_FILE", "SCALR_AGENT_TLS_KEY_FILE", "SCALR_TLS_CERT", "SCALR_TLS_KEY", "SCALR_TLS_CERT_FILE", "SCALR_TLS_KEY_FILE"])) == 0
+    condition = (var.tls == null && var.tls_key_vault == null) || alltrue([
+      for name in keys(var.agent_environment) :
+      !can(regex("^SCALR_(AGENT_)?TLS_(CERT|KEY)(_FILE)?$", upper(name)))
+    ])
     error_message = "With agent mTLS, agent_environment cannot set the SCALR_AGENT_TLS_* options or their SCALR_TLS_* names. The module sets them."
   }
 }

@@ -65,9 +65,10 @@ variable "docker_hub_credentials" {
   sensitive   = true
 
   validation {
-    condition = var.docker_hub_credentials == null || (
-      try(trimspace(var.docker_hub_credentials.username), "") != "" &&
-      try(trimspace(var.docker_hub_credentials.token), "") != ""
+    condition = var.docker_hub_credentials == null || try(
+      trimspace(var.docker_hub_credentials.username) != "" &&
+      trimspace(var.docker_hub_credentials.token) != "",
+      false,
     )
     error_message = "Set both the username and the token of docker_hub_credentials."
   }
@@ -146,7 +147,11 @@ variable "scalr_agent_tls" {
   }
 
   validation {
-    condition     = var.scalr_agent_tls == null || (try(trimspace(var.scalr_agent_tls.cert), "") != "" && try(trimspace(var.scalr_agent_tls.key), "") != "")
+    condition = var.scalr_agent_tls == null || try(
+      trimspace(var.scalr_agent_tls.cert) != "" &&
+      trimspace(var.scalr_agent_tls.key) != "",
+      false,
+    )
     error_message = "Set both the cert and the key of scalr_agent_tls."
   }
 }
@@ -160,18 +165,17 @@ variable "scalr_agent_tls_key_vault" {
   description = "Versionless IDs of existing Key Vault secrets with the PEM client certificate and private key for [agent mTLS](#agent-mtls), and the resource ID of their vault. The vault must use Azure RBAC. Agents started after a secret changes use the new value"
   default     = null
 
+  # The job reads the secret URLs, while the role assignments use the vault resource ID.
   validation {
-    condition     = var.scalr_agent_tls_key_vault == null || (try(trimspace(var.scalr_agent_tls_key_vault.cert_secret_id), "") != "" && try(trimspace(var.scalr_agent_tls_key_vault.key_secret_id), "") != "" && try(trimspace(var.scalr_agent_tls_key_vault.key_vault_id), "") != "")
-    error_message = "Set cert_secret_id, key_secret_id and key_vault_id of scalr_agent_tls_key_vault."
-  }
-
-  # The role assignments take the vault from key_vault_id, and the job reads the secret IDs.
-  validation {
-    condition = var.scalr_agent_tls_key_vault == null || try(alltrue([
-      for id in [var.scalr_agent_tls_key_vault.cert_secret_id, var.scalr_agent_tls_key_vault.key_secret_id] :
-      can(regex("^https://${lower(regex("/vaults/([^/]+)/?$", var.scalr_agent_tls_key_vault.key_vault_id)[0])}\\.[^/]+/secrets/[^/]+/?$", lower(id)))
-    ]), false)
-    error_message = "cert_secret_id and key_secret_id of scalr_agent_tls_key_vault must be versionless IDs of secrets in the key_vault_id vault, such as https://<vault>.vault.azure.net/secrets/<name>."
+    condition = var.scalr_agent_tls_key_vault == null || try(
+      alltrue([
+        for id in [var.scalr_agent_tls_key_vault.cert_secret_id, var.scalr_agent_tls_key_vault.key_secret_id] :
+        regex("^https://([^./]+)\\.[^/]+/secrets/[^/]+/?$", lower(id))[0] ==
+        lower(regex("/vaults/([^/]+)/?$", var.scalr_agent_tls_key_vault.key_vault_id)[0])
+      ]),
+      false,
+    )
+    error_message = "Set key_vault_id and both cert_secret_id and key_secret_id in scalr_agent_tls_key_vault. Use versionless secret URLs from that vault, such as https://<vault>.vault.azure.net/secrets/<name>."
   }
 }
 
