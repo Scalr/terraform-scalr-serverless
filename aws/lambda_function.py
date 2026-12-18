@@ -132,18 +132,10 @@ def build_run_tags(payload: dict[str, object]) -> list[TagTypeDef]:
     ]
 
 
-def lambda_handler(event: ApiGatewayProxyEvent, _context: object) -> ApiGatewayProxyResponse:
-    """Request one ECS task per Idempotency-Key and return 202 once ECS accepts the launch."""
-    # Header names are case-insensitive, and API Gateway keeps the sender's casing.
-    headers = {name.lower(): value for name, value in (event.get("headers") or {}).items()}
-    idempotency_key = headers.get("idempotency-key")
-    if not idempotency_key:
-        LOG.warning("Rejected webhook without Idempotency-Key")
-        return build_response(400, {"error": "Idempotency-Key header is required"})
-    payload = parse_webhook_payload(event)
-    run_id = payload.get("run_id")
-    log_fields = {"idempotency_key": idempotency_key, "run_id": run_id}
-
+def build_run_task_request(
+    idempotency_key: str, payload: dict[str, object]
+) -> RunTaskRequestTypeDef:
+    """Build the Fargate launch request for one webhook delivery."""
     request: RunTaskRequestTypeDef = {
         "cluster": os.environ["CLUSTER"],
         "taskDefinition": os.environ["TASK_DEFINITION"],
@@ -168,23 +160,37 @@ def lambda_handler(event: ApiGatewayProxyEvent, _context: object) -> ApiGatewayP
             ]
         }
     # Tags and `startedBy` find a run's task: `aws ecs list-tasks --started-by <run ID>`.
+    run_id = payload.get("run_id")
     if isinstance(run_id, str) and STARTED_BY_PATTERN.fullmatch(run_id):
         request["startedBy"] = run_id
     if tags := build_run_tags(payload):
         request["tags"] = tags
+    return request
 
+
+def lambda_handler(event: ApiGatewayProxyEvent, _context: object) -> ApiGatewayProxyResponse:
+    """Request one ECS task per Idempotency-Key and return 202 once ECS accepts the launch."""
+    # Header names are case-insensitive, and API Gateway keeps the sender's casing.
+    headers = {name.lower(): value for name, value in (event.get("headers") or {}).items()}
+    idempotency_key = headers.get("idempotency-key")
+    if not idempotency_key:
+        LOG.warning("Rejected webhook without Idempotency-Key")
+        return build_response(400, {"error": "Idempotency-Key header is required"})
+
+    request = build_run_task_request(idempotency_key, parse_webhook_payload(event))
+    log_fields = {"idempotency_key": idempotency_key, "run_id": request.get("startedBy")}
     try:
         result = ECS_CLIENT.run_task(**request)
     except (BotoCoreError, ClientError):
         LOG.exception("ECS RunTask request failed", extra=log_fields)
         return build_response(502, {"error": "ECS RunTask request failed"})
 
-    if result["failures"] or not result["tasks"]:
-        LOG.error(
-            "ECS could not launch the task", extra={**log_fields, "failures": result["failures"]}
-        )
+    failures = result.get("failures", [])
+    tasks = result.get("tasks", [])
+    task_arn = tasks[0].get("taskArn") if tasks else None
+    if failures or not task_arn:
+        LOG.error("ECS could not launch the task", extra={**log_fields, "failures": failures})
         return build_response(502, {"error": "ECS could not launch the task"})
 
-    task_arn = result["tasks"][0]["taskArn"]
     LOG.info("ECS task requested", extra={**log_fields, "task_arn": task_arn})
     return build_response(202, {"taskArn": task_arn})
