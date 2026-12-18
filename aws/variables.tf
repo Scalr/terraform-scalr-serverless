@@ -124,7 +124,7 @@ variable "agent_environment" {
 }
 
 variable "scalr_url" {
-  description = "Scalr URL the agent connects to. By default, the agent takes it from the agent pool token, which also points a pool with mTLS enforcement to its mTLS host"
+  description = "Scalr URL the agent connects to. Defaults to `https://<account>.scalr.io` without mTLS. With mTLS, the agent uses the host from its pool token"
   type        = string
   default     = null
 }

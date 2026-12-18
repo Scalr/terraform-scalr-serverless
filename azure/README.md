@@ -217,10 +217,8 @@ With mTLS, `agent_environment` cannot set the `SCALR_AGENT_TLS_*` options.
 
 Nothing renews your own certificate. Note when it expires, which the **Certificates** tab of the pool shows. Scalr marks that tab when a certificate in use is close to its expiry. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). To rotate the certificate, repeat steps 2 and 3 for the same pool before it expires, and replace the old values:
 
-- **`scalr_agent_tls_key_vault`:** update both Key Vault secrets. Container Apps refreshes versionless references within 30 minutes, and later executions use the new values.
-- **`scalr_agent_tls`:** change the values and apply the module again.
-
-A job execution that starts between the updates of the certificate and the key gets a mismatched pair and fails to start. Update them when no runs are starting.
+- **`scalr_agent_tls_key_vault`:** update both Key Vault secrets. Container Apps refreshes versionless references within 30 minutes, and later executions use the new values. A job execution that starts between the two updates gets a mismatched pair and fails to start, so update them when no runs are starting.
+- **`scalr_agent_tls`:** change the values and apply the module again. The job gets both values in one update, so an execution gets a matching pair.
 
 ### Pool token and Scalr URL
 
@@ -414,7 +412,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
 | job_timeout | Seconds a job execution can run before Container Apps stops it | `3600` |
 | agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
-| scalr_url | Scalr URL the agent connects to. By default, the agent takes it from the agent pool token, which also points a pool with mTLS enforcement to its mTLS host | `null` |
+| scalr_url | Scalr URL the agent connects to. Defaults to `https://<account>.scalr.io` without mTLS. With mTLS, the agent uses the host from its pool token | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
 | scalr_agent_cache_access_tier | [Access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) of the agent cache share: `TransactionOptimized`, `Hot`, or `Cool` | `"TransactionOptimized"` |
 | scalr_agent_cache_quota_gb | Size limit of the agent cache share in GiB | `50` |

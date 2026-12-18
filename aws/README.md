@@ -226,10 +226,8 @@ The Task Execution Role can read only the agent token and these two secrets. Wit
 
 Nothing renews your own certificate. Note when it expires, which the **Certificates** tab of the pool shows. Scalr marks that tab when a certificate in use is close to its expiry. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). To rotate the certificate, repeat steps 2 and 3 for the same pool before it expires, and replace the old values:
 
-- **`scalr_agent_tls_secrets`:** update both secrets. Agents started afterwards use the new values.
-- **`scalr_agent_tls`:** change the values and apply the module again.
-
-A task that starts between the updates of the certificate and the key gets a mismatched pair and fails to start. Update them when no runs are starting.
+- **`scalr_agent_tls_secrets`:** update both secrets. Agents started afterwards use the new values. A task that starts between the two updates gets a mismatched pair and fails to start, so update them when no runs are starting.
+- **`scalr_agent_tls`:** change the values and apply the module again. The task definition names the versions of both secrets, so a task gets a matching pair.
 
 ### Pool token and Scalr URL
 
@@ -435,7 +433,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 | vpc_name | VPC name. The network and cache resource names start with it | `"scalr-agent"` |
 | ecs_task_stop_timeout | Seconds ECS waits for the agent to stop before it kills the container | `120` |
 | agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
-| scalr_url | Scalr URL the agent connects to. By default, the agent takes it from the agent pool token, which also points a pool with mTLS enforcement to its mTLS host | `null` |
+| scalr_url | Scalr URL the agent connects to. Defaults to `https://<account>.scalr.io` without mTLS. With mTLS, the agent uses the host from its pool token | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
 | scalr_agent_cache_throughput_mode | EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes) of the agent cache: `elastic`, `bursting`, or `provisioned` | `"elastic"` |
 | scalr_agent_cache_provisioned_throughput | EFS throughput of the agent cache in MiB/s. Required with the `provisioned` mode | `null` |
