@@ -17,6 +17,11 @@ run "pool_without_mtls" {
   }
 
   assert {
+    condition     = output.scalr_url == "https://example.scalr.io"
+    error_message = "A pool without mTLS must default to the account URL."
+  }
+
+  assert {
     condition     = length(scalr_agent_pool_mtls_enforcement.webhook) == 0 && length(scalr_agent_pool_token.mtls) == 0
     error_message = "Without mTLS, the module must not turn on enforcement or create an mTLS token."
   }
@@ -32,6 +37,11 @@ run "turning_on_mtls_adds_an_mtls_token" {
   variables {
     mtls_enforced          = true
     mtls_issue_certificate = true
+  }
+
+  assert {
+    condition     = output.scalr_url == null
+    error_message = "With mTLS, leave the URL unset so the agent uses the host from the token."
   }
 
   assert {
@@ -57,6 +67,12 @@ run "switching_to_an_own_certificate_keeps_enforcement" {
   variables {
     mtls_enforced          = true
     mtls_issue_certificate = false
+    scalr_url              = "https://custom.mtls.scalr.io"
+  }
+
+  assert {
+    condition     = output.scalr_url == "https://custom.mtls.scalr.io"
+    error_message = "An explicit Scalr URL must take precedence over the host from the token."
   }
 
   assert {

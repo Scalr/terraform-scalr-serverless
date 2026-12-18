@@ -84,16 +84,16 @@ module "lambda" {
   timeout           = var.lambda_timeout
 }
 
-locals {
-  # Any certificate source turns on mTLS enforcement for the pool, so switching sources keeps it on.
-  agent_mtls = var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_secrets != null
-}
-
 module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
 
-  mtls_enforced          = local.agent_mtls
+  # Switching certificate sources must keep enforcement on.
+  mtls_enforced = (
+    var.scalr_agent_mtls_enabled ||
+    nonsensitive(var.scalr_agent_tls != null) ||
+    var.scalr_agent_tls_secrets != null
+  )
   mtls_issue_certificate = var.scalr_agent_mtls_enabled
 
   agent_pool_name = var.agent_pool_name
@@ -121,8 +121,7 @@ module "ecs" {
   image             = "${var.agent_image_registry}:${var.agent_image_tag}"
   cluster_name      = var.ecs_cluster_name
   task_name         = var.ecs_task_name
-  # With mTLS, the agent takes the mTLS host of the account from the pool token.
-  scalr_url         = local.agent_mtls ? var.scalr_url : module.agent_pool.scalr_url
+  scalr_url         = module.agent_pool.scalr_url
   scalr_agent_token = module.agent_pool.agent_token
   agent_environment = var.agent_environment
 

@@ -20,6 +20,7 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Fixed
 
+- **Azure:** A trailing slash in `key_vault_id` no longer produces invalid role assignment scopes for the agent's mTLS secrets.
 - **AWS:** The first run could fail to resolve the EFS hostname. With the cache enabled, the module waits 90 seconds after creating or replacing mount targets. Existing caches also incur this wait once on upgrade.
 
 [Full Changelog](https://github.com/Scalr/terraform-scalr-serverless/compare/v0.1.0...v0.2.0)

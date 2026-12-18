@@ -5,7 +5,7 @@ variable "agent_pool_name" {
 }
 
 variable "scalr_url" {
-  description = "Scalr URL the agent connects to. Defaults to https://<account>.scalr.io"
+  description = "Override the default Scalr account URL or the host from the mTLS token"
   type        = string
   default     = null
 }

@@ -65,35 +65,35 @@ resource "aws_secretsmanager_secret_version" "scalr_agent_token" {
   secret_string = var.scalr_agent_token
 }
 
-# The certificate and the key of agent mTLS, when they are passed as values.
+# The certificate and key may be unknown until apply, but their names are fixed.
 resource "aws_secretsmanager_secret" "tls" {
-  for_each    = local.tls_values ? toset(["cert", "key"]) : toset([])
+  for_each    = nonsensitive(var.tls != null) ? toset(["cert", "key"]) : toset([])
   name_prefix = "${var.task_name}-tls-${each.key}-"
 }
 
 resource "aws_secretsmanager_secret_version" "tls" {
   for_each      = aws_secretsmanager_secret.tls
   secret_id     = each.value.id
-  secret_string = each.key == "cert" ? var.tls.cert : var.tls.key
+  secret_string = var.tls[each.key]
 }
 
 locals {
-  # Decided by which input is set, so that values computed in the same apply plan.
-  tls_values = nonsensitive(var.tls != null)
-  tls_secret_arns = (
-    var.tls_secrets != null ? { cert = var.tls_secrets.cert_secret_arn, key = var.tls_secrets.key_secret_arn } :
-    local.tls_values ? { cert = aws_secretsmanager_secret.tls["cert"].arn, key = aws_secretsmanager_secret.tls["key"].arn } :
-    null
-  )
+  tls_secret_arns = var.tls_secrets != null ? {
+    cert = var.tls_secrets.cert_secret_arn
+    key  = var.tls_secrets.key_secret_arn
+  } : { for name, secret in aws_secretsmanager_secret.tls : name => secret.arn }
 
-  # ECS passes the secrets to the agent as environment variables, and reads the latest value at
-  # each task start.
+  # ECS reads the latest value of each secret at task start.
   agent_secrets = merge(
     { SCALR_AGENT_TOKEN = aws_secretsmanager_secret.scalr_agent_token.arn },
-    local.tls_secret_arns != null ? {
-      SCALR_AGENT_TLS_CERT = local.tls_secret_arns.cert
-      SCALR_AGENT_TLS_KEY  = local.tls_secret_arns.key
-    } : {},
+    { for name, arn in local.tls_secret_arns : "SCALR_AGENT_TLS_${upper(name)}" => arn },
+  )
+
+  # Preserve the single ARN in existing policies. JSON keeps the two branches the same type.
+  secret_resources_json = (
+    length(local.tls_secret_arns) == 0
+    ? jsonencode(aws_secretsmanager_secret.scalr_agent_token.arn)
+    : jsonencode(values(local.agent_secrets))
   )
 }
 
@@ -105,10 +105,9 @@ resource "aws_iam_role_policy" "ecs_task_execution_secrets" {
     Version = "2012-10-17"
     Statement = concat([
       {
-        Effect = "Allow"
-        Action = "secretsmanager:GetSecretValue"
-        # A single ARN without mTLS keeps the policy of deployments that do not use it.
-        Resource = jsondecode(local.tls_secret_arns != null ? jsonencode(values(local.agent_secrets)) : jsonencode(aws_secretsmanager_secret.scalr_agent_token.arn))
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = jsondecode(local.secret_resources_json)
       }
       ], try(var.tls_secrets.kms_key_arn, null) != null ? [
       {

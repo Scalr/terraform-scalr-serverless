@@ -10,8 +10,10 @@ output "agent_token" {
 }
 
 output "scalr_url" {
-  description = "The URL of the Scalr account"
-  value       = local.scalr_url
+  description = "The URL to set in SCALR_URL, or null to use the host from the mTLS token"
+  value = var.mtls_enforced ? var.scalr_url : coalesce(
+    var.scalr_url, "https://${data.scalr_current_account.this.name}.scalr.io"
+  )
 }
 
 output "tls" {

@@ -287,8 +287,10 @@ run "agent_mtls_values_are_stored_as_secrets" {
   }
 
   assert {
-    condition     = keys(aws_secretsmanager_secret.tls) == ["cert", "key"]
-    error_message = "The module must store the certificate and the key."
+    condition = {
+      for name, version in aws_secretsmanager_secret_version.tls : name => version.secret_string
+    } == var.tls
+    error_message = "Each TLS secret must contain the corresponding PEM value."
   }
 }
 

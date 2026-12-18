@@ -132,10 +132,24 @@ run "agent_mtls_values_are_job_secrets" {
   }
 
   assert {
-    condition = toset([
-      for env in azurerm_container_app_job.scalr_agent.template[0].container[0].env : env.name if env.secret_name != null
-    ]) == toset(["SCALR_AGENT_TOKEN", "SCALR_AGENT_TLS_CERT", "SCALR_AGENT_TLS_KEY"])
+    condition = {
+      for env in azurerm_container_app_job.scalr_agent.template[0].container[0].env : env.name => env.secret_name if env.secret_name != null
+      } == {
+      SCALR_AGENT_TOKEN    = "scalr-token"
+      SCALR_AGENT_TLS_CERT = "scalr-agent-tls-cert"
+      SCALR_AGENT_TLS_KEY  = "scalr-agent-tls-key"
+    }
     error_message = "The agent must get the certificate and the key from job secrets."
+  }
+
+  assert {
+    condition = {
+      for secret in azurerm_container_app_job.scalr_agent.secret : secret.name => secret.value if startswith(secret.name, "scalr-agent-tls-")
+      } == {
+      "scalr-agent-tls-cert" = var.tls.cert
+      "scalr-agent-tls-key"  = var.tls.key
+    }
+    error_message = "Each TLS secret must contain the corresponding PEM value."
   }
 
   assert {
@@ -155,7 +169,7 @@ run "agent_mtls_key_vault_grants_only_the_two_secrets" {
     tls_key_vault = {
       cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
       key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
-      key_vault_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/scalr-agent-kv"
+      key_vault_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/scalr-agent-kv/"
     }
   }
 

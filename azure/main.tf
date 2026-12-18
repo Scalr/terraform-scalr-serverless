@@ -69,16 +69,16 @@ module "registry" {
   refresh_key = var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }
 
-locals {
-  # Any certificate source turns on mTLS enforcement for the pool, so switching sources keeps it on.
-  agent_mtls = var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_key_vault != null
-}
-
 module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
 
-  mtls_enforced          = local.agent_mtls
+  # Switching certificate sources must keep enforcement on.
+  mtls_enforced = (
+    var.scalr_agent_mtls_enabled ||
+    nonsensitive(var.scalr_agent_tls != null) ||
+    var.scalr_agent_tls_key_vault != null
+  )
   mtls_issue_certificate = var.scalr_agent_mtls_enabled
 
   agent_pool_name = var.agent_pool_name
@@ -100,18 +100,17 @@ module "agent_pool" {
 module "webhook" {
   source = "./modules/webhook"
 
-  name                = var.name_prefix
-  location            = var.azure_location
-  resource_group_name = module.resource_group.name
-  subnet_id           = module.networking.subnet_id
-  container_image     = module.registry.image
-  registry_server     = module.registry.login_server
-  registry_username   = module.registry.admin_username
-  registry_password   = module.registry.admin_password
-  container_cpu       = var.container_cpu
-  container_memory_gb = var.container_memory_gb
-  # With mTLS, the agent takes the mTLS host of the account from the pool token.
-  scalr_url                    = local.agent_mtls ? var.scalr_url : module.agent_pool.scalr_url
+  name                         = var.name_prefix
+  location                     = var.azure_location
+  resource_group_name          = module.resource_group.name
+  subnet_id                    = module.networking.subnet_id
+  container_image              = module.registry.image
+  registry_server              = module.registry.login_server
+  registry_username            = module.registry.admin_username
+  registry_password            = module.registry.admin_password
+  container_cpu                = var.container_cpu
+  container_memory_gb          = var.container_memory_gb
+  scalr_url                    = module.agent_pool.scalr_url
   scalr_agent_token            = module.agent_pool.agent_token
   storage_account_name         = one(module.storage[*].storage_account_name)
   storage_account_key          = one(module.storage[*].storage_account_key)

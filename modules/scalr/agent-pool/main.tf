@@ -79,7 +79,3 @@ resource "scalr_agent_pool_token" "mtls" {
   agent_pool_id = scalr_agent_pool_mtls_enforcement.webhook[0].agent_pool_id
   description   = "Token for Scalr webhook agent with mTLS"
 }
-
-locals {
-  scalr_url = coalesce(var.scalr_url, "https://${data.scalr_current_account.this.name}.scalr.io")
-}
