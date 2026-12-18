@@ -2,15 +2,15 @@ terraform {
   required_providers {
     scalr = {
       source  = "scalr/scalr"
-      version = ">= 3.23.0"
+      version = "~> 3.23"
     }
     tls = {
       source  = "hashicorp/tls"
-      version = ">= 4.0"
+      version = "~> 4.0"
     }
     time = {
       source  = "hashicorp/time"
-      version = ">= 0.5.0"
+      version = "~> 0.5"
     }
   }
 }

@@ -7,7 +7,7 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 ### Breaking
 
 - On Azure, the deployment identity now needs permission to create a [custom role](azure/README.md#prerequisites) in the resource group. The module replaces API Management's Contributor assignment with permission to start the agent job. Webhooks can return `403` until the new assignment takes effect.
-- Upgrade the Scalr provider to 3.23.0 or later, even if mTLS is off. If your lock file pins an older version, run `tofu init -upgrade` or `terraform init -upgrade`.
+- Use Scalr provider 3.x starting with 3.23.0, even if mTLS is off. If your lock file pins an older version, run `tofu init -upgrade` or `terraform init -upgrade`.
 - Remove `SCALR_AGENT_TOKEN` and `SCALR_AGENT_SINGLE` from `agent_environment`. The modules now reject these names regardless of case.
 
 ### Added

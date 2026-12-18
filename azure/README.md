@@ -389,7 +389,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | ---- | ------- |
 | terraform | >= 1.10 |
 | azurerm | ~> 4.0 |
-| scalr | >= 3.23.0 |
+| scalr | ~> 3.23 |
 
 ### Modules
 
