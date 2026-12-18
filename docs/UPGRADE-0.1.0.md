@@ -24,7 +24,6 @@ This guide lists the breaking changes of the release and the ways to move a clon
 | Agent containers default to 4 vCPU and 8 GB, up from 2 vCPU and 4 GB | To keep the old size, set `ecs_limit_cpu` and `ecs_limit_memory` on AWS, or `container_cpu` and `container_memory_gb` on Azure |
 | `agent_image_registry` and `agent_image_tag` replace `ecs_image` on AWS and `container_image` on Azure | If you set the image, such as `scalr/agent:<version>`, set `agent_image_tag = "<version>"` instead, and `agent_image_registry` for another repository |
 | Terraform or OpenTofu 1.10 or later | Upgrade Terraform or OpenTofu |
-| Both modules require Scalr provider 3.23.0 or later to validate the mTLS resources, even when mTLS is off | Allow 3.23.0 or later in your `scalr/scalr` version constraint. If your lock file selects an older version, run `tofu init -upgrade` or `terraform init -upgrade` |
 | AWS: provider 5.76 or later, below 6.0 | Run `tofu init -upgrade` |
 | AWS: `lambda_runtime` accepts only `python3.11` or later | Change an older runtime |
 | The Lambda function and the agent containers write JSON logs | Update log queries and filters that match the old text |

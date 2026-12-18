@@ -6,6 +6,17 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ## [0.2.0](https://github.com/Scalr/terraform-scalr-serverless/tree/v0.2.0) (Unreleased)
 
+### Breaking
+
+- **AWS and Azure:** both modules require Scalr provider 3.23.0 or later, even when mTLS is off. Allow 3.23.0 or later in your `scalr/scalr` version constraint. If your lock file selects an older version, run `tofu init -upgrade` or `terraform init -upgrade`.
+- **AWS and Azure:** `agent_environment` rejects `SCALR_AGENT_TOKEN` and `SCALR_AGENT_SINGLE` in any letter case. The agent reads lower-case names too, so they overrode the values the module sets. Remove them from `agent_environment`.
+
+### Added
+
+- **AWS and Azure:** set `scalr_agent_mtls_enabled = true` to have Scalr issue a client certificate, or supply your own certificate and key with `scalr_agent_tls`. Either option enables mTLS enforcement and creates a token for the mTLS host. Agent mTLS with these modules requires agent 1.17.0 or later.
+- **AWS:** use [`scalr_agent_tls_secrets`](aws/README.md#agent-mtls) to enable mTLS with an existing certificate and key in Secrets Manager.
+- **Azure:** use [`scalr_agent_tls_key_vault`](azure/README.md#agent-mtls) to enable mTLS with an existing certificate and key in Key Vault. The job's managed identity can read only those two secrets. The secret IDs must be versionless and belong to the `key_vault_id` vault.
+
 ### Fixed
 
 - **AWS:** The first run could fail to resolve the EFS hostname. With the cache enabled, the module waits 90 seconds after creating or replacing mount targets. Existing caches also incur this wait once on upgrade.
@@ -19,7 +30,6 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 - **AWS and Azure:** `aws` and `azure` are now modules. Call them from your own configuration, for example with `source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=<tag>"`. To move a deployment that you applied from a clone, follow the [upgrade guide](docs/UPGRADE-0.1.0.md). The agent pool, its token, and the webhook URL are kept.
 - **AWS and Azure:** the modules no longer configure their providers. Set the region and other provider settings in your configuration. The AWS `aws_region` variable is removed.
 - **AWS and Azure:** Terraform or OpenTofu 1.10 or later is required. Older Terraform versions fail on the agent pool's sensitive webhook header.
-- **AWS and Azure:** upgrading the module requires Scalr provider 3.23.0 or later, even for pools without mTLS. If your configuration or lock file pins an older version, follow the [upgrade guide](docs/UPGRADE-0.1.0.md#breaking-changes).
 - **AWS and Azure:** the agent cache is off by default. All runs of the pool share the cache, so one workspace can change the binaries that other workspaces run, and the cache adds cost. To keep it, set `scalr_agent_cache_enabled = true`. Otherwise the apply deletes the EFS file system on AWS or the storage account on Azure. When you upgrade from a clone, keep the cache during the migration and turn it off in a later apply, as the [upgrade guide](docs/UPGRADE-0.1.0.md) describes.
 - **AWS:** the agent cache uses the `elastic` EFS throughput mode instead of 100 MiB/s provisioned throughput. Provisioned throughput is billed even when idle. To keep it, set `scalr_agent_cache_throughput_mode = "provisioned"` and `scalr_agent_cache_provisioned_throughput = 100`.
 - **Azure:** the `max_parallel_runs` variable is removed. It had no effect. Remove it from your configuration.
@@ -31,9 +41,6 @@ Each entry names the platform it affects. A breaking entry says what to do befor
 
 ### Added
 
-- **AWS and Azure:** `scalr_agent_mtls_enabled` turns on mTLS enforcement for the agent pool and issues a client certificate for its agents in the same apply.
-- **AWS:** `scalr_agent_tls` or `scalr_agent_tls_secrets` give the agents a client certificate for [agent mTLS](aws/README.md#agent-mtls). They also turn on mTLS enforcement for the pool and create an agent pool token for it. The module passes the certificate and key to the agent as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` secrets. The agent image must support these options.
-- **Azure:** `scalr_agent_tls` or `scalr_agent_tls_key_vault` give the agents a client certificate for [agent mTLS](azure/README.md#agent-mtls). They also turn on mTLS enforcement for the pool and create an agent pool token for it. With Key Vault secrets, the module creates an identity for the job that can read only those two secrets. The agent image must support these options.
 - **AWS and Azure:** the agent can run only the task it was started for. The webhook passes the `SCALR_AGENT_DEDICATED_*` options from Scalr to the agent container. With `SCALR_AGENT_DEDICATED_TASK_ID`, the agent exits when its task is already taken, canceled, or finished. Older agents ignore the option.
 - **AWS and Azure:** the webhook reports the launcher type and version in the `Scalr-Launcher-Type` and `Scalr-Launcher-Version` headers. The type is `scalr-aws-lambda` or `scalr-azure-api-management`. The version is the [launcher contract version](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions) that the module implements, `0.1.0` in this release, not the module version. Scalr shows both on the agent pool.
 - **AWS:** retries of the same webhook no longer start extra Fargate tasks. The Lambda function passes a hash of the `Idempotency-Key` header to ECS as `clientToken`.
