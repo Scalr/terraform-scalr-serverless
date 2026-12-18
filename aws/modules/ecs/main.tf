@@ -89,6 +89,13 @@ locals {
     { for name, arn in local.tls_secret_arns : "SCALR_AGENT_TLS_${upper(name)}" => arn },
   )
 
+  # The certificate and the key the module stores change together. A task definition names their
+  # versions, so a task never starts with the new one of the pair and the old other.
+  tls_secret_version_ids = {
+    for name, version in aws_secretsmanager_secret_version.tls :
+    "SCALR_AGENT_TLS_${upper(name)}" => version.version_id
+  }
+
   # Preserve the single ARN in existing policies. JSON keeps the two branches the same type.
   secret_resources_json = (
     length(local.tls_secret_arns) == 0
@@ -231,7 +238,10 @@ resource "aws_ecs_task_definition" "webhook" {
       image     = var.image
       essential = true
 
-      secrets = [for name, arn in local.agent_secrets : { name = name, valueFrom = arn }]
+      secrets = [for name, arn in local.agent_secrets : {
+        name      = name
+        valueFrom = try("${arn}:::${local.tls_secret_version_ids[name]}", arn)
+      }]
 
       environment = [for name, value in local.agent_environment : { name = name, value = value }]
 

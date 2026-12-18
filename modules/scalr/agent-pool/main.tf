@@ -8,6 +8,10 @@ terraform {
       source  = "hashicorp/tls"
       version = ">= 4.0"
     }
+    time = {
+      source  = "hashicorp/time"
+      version = ">= 0.5.0"
+    }
   }
 }
 
@@ -40,10 +44,35 @@ resource "scalr_agent_pool_mtls_enforcement" "webhook" {
   depends_on = [scalr_agent_pool_token.webhook, scalr_agent_pool_mtls_certificate.agent]
 }
 
+locals {
+  mtls_certificate_lifetime_days     = 90
+  mtls_certificate_renew_before_days = 7
+}
+
+# Nothing renews a certificate between applies. This period ends 7 days before the certificate
+# expires, and the first apply after that starts a new period, which replaces the key and the
+# certificate.
+resource "time_rotating" "agent_certificate" {
+  count         = var.mtls_issue_certificate ? 1 : 0
+  rotation_days = local.mtls_certificate_lifetime_days - local.mtls_certificate_renew_before_days
+}
+
+# The time provider drops an ended period from the state, which replace_triggered_by cannot follow.
+# This resource stays and changes when a new period starts.
+resource "terraform_data" "agent_certificate_period" {
+  count = var.mtls_issue_certificate ? 1 : 0
+  input = time_rotating.agent_certificate[0].rfc3339
+}
+
+# A renewed certificate gets a new key, so a key whose certificate was revoked is never signed again.
 resource "tls_private_key" "agent" {
   count       = var.mtls_issue_certificate ? 1 : 0
   algorithm   = "ECDSA"
   ecdsa_curve = "P256"
+
+  lifecycle {
+    replace_triggered_by = [terraform_data.agent_certificate_period[count.index]]
+  }
 }
 
 resource "tls_cert_request" "agent" {
@@ -56,9 +85,10 @@ resource "tls_cert_request" "agent" {
 }
 
 resource "scalr_agent_pool_mtls_certificate" "agent" {
-  count         = var.mtls_issue_certificate ? 1 : 0
-  agent_pool_id = scalr_agent_pool.webhook.id
-  csr_pem       = tls_cert_request.agent[0].cert_request_pem
+  count           = var.mtls_issue_certificate ? 1 : 0
+  agent_pool_id   = scalr_agent_pool.webhook.id
+  csr_pem         = tls_cert_request.agent[0].cert_request_pem
+  not_valid_after = timeadd(time_rotating.agent_certificate[0].rfc3339, "${local.mtls_certificate_lifetime_days * 24}h")
 
   # Keeps the old certificate active if signing the new one fails.
   lifecycle {

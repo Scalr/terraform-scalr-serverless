@@ -11,7 +11,7 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 
 ### Added
 
-- Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` for a Scalr-issued certificate or supply your own.
+- Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` for a Scalr-issued certificate or supply your own. The module replaces the key and the certificate it issues on the first apply in the last 7 days before the certificate expires.
 - On Azure, set [`docker_hub_credentials`](azure/README.md#agent-image) to avoid anonymous pull limits when importing the agent image.
 
 ### Changed

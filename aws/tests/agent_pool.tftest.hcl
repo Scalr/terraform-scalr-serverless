@@ -55,6 +55,78 @@ run "turning_on_mtls_adds_an_mtls_token" {
     condition     = length(scalr_agent_pool_token.mtls) == 1
     error_message = "Turning on mTLS must create a token after enforcement."
   }
+
+  assert {
+    condition     = scalr_agent_pool_mtls_certificate.agent[0].not_valid_after == timeadd(time_rotating.agent_certificate[0].rfc3339, "2160h")
+    error_message = "The module must request a certificate that is valid for 90 days."
+  }
+
+  assert {
+    condition     = scalr_agent_pool_mtls_certificate.agent[0].not_valid_after == timeadd(time_rotating.agent_certificate[0].rotation_rfc3339, "168h")
+    error_message = "An apply in the last 7 days before the certificate expires must renew it."
+  }
+}
+
+run "applying_again_keeps_the_key" {
+  command = apply
+
+  module {
+    source = "../modules/scalr/agent-pool"
+  }
+
+  variables {
+    mtls_enforced          = true
+    mtls_issue_certificate = true
+    issued_key             = run.turning_on_mtls_adds_an_mtls_token.tls.key
+  }
+
+  assert {
+    condition     = output.tls.key == var.issued_key
+    error_message = "An apply before the renewal period must keep the key and its certificate."
+  }
+}
+
+# The mocked provider keeps the certificate of a changed CSR, so the run checks the key the next
+# certificate is requested for. The real provider replaces the certificate when its CSR changes.
+run "renewal_replaces_the_key_and_keeps_the_pool" {
+  command = apply
+
+  module {
+    source = "../modules/scalr/agent-pool"
+  }
+
+  variables {
+    mtls_enforced          = true
+    mtls_issue_certificate = true
+    issued_key             = run.applying_again_keeps_the_key.tls.key
+    pool_id                = run.applying_again_keeps_the_key.agent_pool_id
+    token                  = run.applying_again_keeps_the_key.agent_token
+  }
+
+  # What the first apply after the end of the period does.
+  plan_options {
+    replace = [time_rotating.agent_certificate[0]]
+  }
+
+  assert {
+    condition     = output.tls.key != var.issued_key
+    error_message = "A renewed certificate must get a new key: the old one can be compromised."
+  }
+
+  assert {
+    condition     = scalr_agent_pool_mtls_certificate.agent[0].csr_pem == tls_cert_request.agent[0].cert_request_pem
+    error_message = "The module must request the renewed certificate for the new key."
+  }
+
+  assert {
+    condition     = output.agent_pool_id == var.pool_id && output.agent_token == var.token
+    error_message = "A renewal must keep the pool and its token."
+  }
+
+  assert {
+    condition     = length(scalr_agent_pool_mtls_enforcement.webhook) == 1
+    error_message = "A renewal must keep mTLS enforcement on."
+  }
 }
 
 run "switching_to_an_own_certificate_keeps_enforcement" {

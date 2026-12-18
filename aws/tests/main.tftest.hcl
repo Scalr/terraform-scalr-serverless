@@ -292,6 +292,19 @@ run "agent_mtls_values_are_stored_as_secrets" {
     } == var.tls
     error_message = "Each TLS secret must contain the corresponding PEM value."
   }
+
+  # A renewal changes both secrets. Without the versions, a task that starts between the two
+  # updates gets a certificate and a key that do not match.
+  assert {
+    condition = {
+      for secret in jsondecode(aws_ecs_task_definition.webhook.container_definitions)[0].secrets :
+      secret.name => secret.valueFrom if startswith(secret.name, "SCALR_AGENT_TLS_")
+      } == {
+      for name, version in aws_secretsmanager_secret_version.tls :
+      "SCALR_AGENT_TLS_${upper(name)}" => "${aws_secretsmanager_secret.tls[name].arn}:::${version.version_id}"
+    }
+    error_message = "The task definition must name the versions of the certificate and key secrets."
+  }
 }
 
 run "agent_mtls_existing_secrets_are_read_by_the_task" {

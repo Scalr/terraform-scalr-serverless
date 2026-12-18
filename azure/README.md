@@ -151,9 +151,9 @@ Set one of these inputs. Each of them turns on mTLS:
 
 | Input | Certificate | Where the private key is kept |
 | --- | --- | --- |
-| `scalr_agent_mtls_enabled` | The module issues it in the same apply | The Terraform state and the job secrets |
-| `scalr_agent_tls` | You issue it and pass the PEM values | The Terraform state and the job secrets |
-| `scalr_agent_tls_key_vault` | You issue it and store it in Key Vault | Only your Key Vault secrets |
+| `scalr_agent_mtls_enabled` | The module issues it in the same apply and renews it on later applies | The Terraform state and the job secrets |
+| `scalr_agent_tls` | You issue and rotate it, and pass the PEM values | The Terraform state and the job secrets |
+| `scalr_agent_tls_key_vault` | You issue and rotate it, and store it in Key Vault | Only your Key Vault secrets |
 
 Scalr refuses to turn on mTLS enforcement while agents without a client certificate are online. Apply an mTLS input when no runs are in progress.
 
@@ -161,15 +161,21 @@ Scalr refuses to turn on mTLS enforcement while agents without a client certific
 
 Set `scalr_agent_mtls_enabled = true` and apply. In one apply, the module creates a private key and a CSR, has Scalr sign the CSR, and turns on mTLS enforcement for the pool.
 
-Scalr signs the certificate with the default lifetime of 90 days. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). Terraform does not renew the certificate before it expires. An expired certificate is replaced only on the next apply, and agents cannot connect until then. Renew it before it expires:
+The certificate is valid for 90 days. Nothing renews it between applies. The first apply in the last 7 days before it expires, or after it expires, replaces the private key and the certificate. To keep the certificate valid, apply the module at least once in that week, for example with a scheduled run of its workspace. Without an apply, the certificate expires and agents cannot connect until the next one.
+
+Run the renewal on another agent pool. The renewal revokes the old certificate, so a run on this pool loses its connection to Scalr during its own apply. After the certificate expires, a run on this pool cannot start.
+
+Create the plan in the last 7 days too, and apply it before the certificate expires. A plan saved earlier does not contain the renewal.
+
+To renew the certificate earlier, or when its private key may be compromised, start a new 90-day period:
 
 ```shell
-tofu apply -replace='module.agent_pool.scalr_agent_pool_mtls_certificate.agent[0]'
+tofu apply -replace='module.agent_pool.time_rotating.agent_certificate[0]'
 ```
 
-Scalr signs a new certificate for the same key, and agents started afterwards use it. The replacement revokes the old certificate, so runs in progress can fail. Renew the certificate when no runs are in progress.
+In both cases the module creates a new private key and Scalr signs a certificate for it. Agents started afterwards use them. The replacement revokes the old certificate, so runs in progress can fail. If the plan shows `scalr_agent_pool_mtls_certificate.agent[0]` as replaced, apply it when no runs are in progress.
 
-The resource addresses in this section are for an apply from the `azure` directory. When your configuration calls the module, prefix them with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.scalr_agent_pool_mtls_certificate.agent[0]`.
+The resource addresses in this section are for an apply from the `azure` directory. When your configuration calls the module, prefix them with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.time_rotating.agent_certificate[0]`.
 
 ### Your own certificate
 
@@ -209,7 +215,7 @@ The module creates the agent pool, so issue the certificate for that pool after 
 
 With mTLS, `agent_environment` cannot set the `SCALR_AGENT_TLS_*` options.
 
-To rotate the certificate, issue a new one for the same pool and replace the old values:
+Nothing renews your own certificate. Note when it expires, which the **Certificates** tab of the pool shows. Scalr marks that tab when a certificate in use is close to its expiry. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). To rotate the certificate, repeat steps 2 and 3 for the same pool before it expires, and replace the old values:
 
 - **`scalr_agent_tls_key_vault`:** update both Key Vault secrets. Container Apps refreshes versionless references within 30 minutes, and later executions use the new values.
 - **`scalr_agent_tls`:** change the values and apply the module again.
