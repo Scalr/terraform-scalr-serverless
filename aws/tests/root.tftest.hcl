@@ -52,3 +52,12 @@ run "agent_mtls_requires_both_secrets" {
 
   expect_failures = [var.scalr_agent_tls_secrets]
 }
+
+# The module-issued certificate and key are unknown until apply.
+run "agent_mtls_plans_with_a_module_issued_certificate" {
+  command = plan
+
+  variables {
+    scalr_agent_mtls_enabled = true
+  }
+}

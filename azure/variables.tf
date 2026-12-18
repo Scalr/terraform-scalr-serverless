@@ -135,6 +135,15 @@ variable "scalr_agent_tls_key_vault" {
     condition     = var.scalr_agent_tls_key_vault == null || (try(trimspace(var.scalr_agent_tls_key_vault.cert_secret_id), "") != "" && try(trimspace(var.scalr_agent_tls_key_vault.key_secret_id), "") != "" && try(trimspace(var.scalr_agent_tls_key_vault.key_vault_id), "") != "")
     error_message = "Set cert_secret_id, key_secret_id and key_vault_id of scalr_agent_tls_key_vault."
   }
+
+  # The role assignments take the vault from key_vault_id, and the job reads the secret IDs.
+  validation {
+    condition = var.scalr_agent_tls_key_vault == null || try(alltrue([
+      for id in [var.scalr_agent_tls_key_vault.cert_secret_id, var.scalr_agent_tls_key_vault.key_secret_id] :
+      can(regex("^https://${lower(regex("/vaults/([^/]+)/?$", var.scalr_agent_tls_key_vault.key_vault_id)[0])}\\.[^/]+/secrets/[^/]+/?$", lower(id)))
+    ]), false)
+    error_message = "cert_secret_id and key_secret_id of scalr_agent_tls_key_vault must be versionless IDs of secrets in the key_vault_id vault, such as https://<vault>.vault.azure.net/secrets/<name>."
+  }
 }
 
 variable "scalr_agent_mtls_enabled" {

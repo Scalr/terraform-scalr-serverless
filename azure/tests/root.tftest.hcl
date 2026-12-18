@@ -68,3 +68,40 @@ run "agent_mtls_requires_both_the_certificate_and_the_key" {
 
   expect_failures = [var.scalr_agent_tls]
 }
+
+# The module-issued certificate and key are unknown until apply.
+run "agent_mtls_plans_with_a_module_issued_certificate" {
+  command = plan
+
+  variables {
+    scalr_agent_mtls_enabled = true
+  }
+}
+
+run "agent_mtls_key_vault_rejects_a_secret_of_another_vault" {
+  command = plan
+
+  variables {
+    scalr_agent_tls_key_vault = {
+      cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
+      key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
+      key_vault_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/other-kv"
+    }
+  }
+
+  expect_failures = [var.scalr_agent_tls_key_vault]
+}
+
+run "agent_mtls_key_vault_rejects_a_versioned_secret" {
+  command = plan
+
+  variables {
+    scalr_agent_tls_key_vault = {
+      cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
+      key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key/0123456789abcdef0123456789abcdef"
+      key_vault_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg/providers/Microsoft.KeyVault/vaults/scalr-agent-kv"
+    }
+  }
+
+  expect_failures = [var.scalr_agent_tls_key_vault]
+}

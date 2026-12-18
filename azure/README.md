@@ -141,7 +141,7 @@ For production, choose and pin the agent version, such as `agent_image_tag = "x.
 
 ## Agent mTLS
 
-When the agent pool [requires a client certificate](https://docs.scalr.io/docs/mtls), give the agents the certificate and its private key in PEM format. The module passes them to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` job secrets. The agent image must support these options: see the [agent changelog](https://docs.scalr.io/docs/changelog).
+When the agent pool [requires a client certificate](https://docs.scalr.io/docs/mtls), give the agents the certificate and its private key in PEM format. The module passes them to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` job secrets. These options need agent 1.17.0 or later. An older agent ignores them and cannot connect to the mTLS host.
 
 The agent connects to the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, which it takes from the agent pool token. Leave `scalr_url` unset. Any of the mTLS inputs below turns on mTLS enforcement for the pool and creates a new agent pool token for the agents, since a token created before enforcement points to the regular host. The existing token stays. Switching between the inputs keeps enforcement on. Removing all of them turns enforcement off, and the agents use the existing token again.
 
