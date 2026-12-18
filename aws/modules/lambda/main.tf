@@ -1,3 +1,16 @@
+data "aws_caller_identity" "this" {}
+
+data "aws_partition" "current" {}
+
+data "aws_region" "current" {}
+
+locals {
+  arn_scope           = "${data.aws_region.current.name}:${data.aws_caller_identity.this.account_id}"
+  log_group_arn       = "arn:${data.aws_partition.current.partition}:logs:${local.arn_scope}:log-group:/aws/lambda/${var.function_name}"
+  ecs_arn_prefix      = "arn:${data.aws_partition.current.partition}:ecs:${local.arn_scope}"
+  task_definition_arn = "${local.ecs_arn_prefix}:task-definition/${var.task_definition}"
+}
+
 resource "aws_iam_role" "lambda_execution_role" {
   name = "${var.function_name}-lambda"
 
@@ -29,32 +42,33 @@ resource "aws_iam_role_policy" "lambda_execution_policy" {
           "logs:CreateLogStream",
           "logs:PutLogEvents"
         ]
-        Resource = "arn:aws:logs:*:*:*"
+        Resource = [local.log_group_arn, "${local.log_group_arn}:*"]
       },
       {
-        Effect = "Allow"
-        Action = [
-          "ecs:RunTask",
-          "ecs:StopTask",
-          "ecs:DescribeTasks"
-        ]
-        Resource = "*"
+        # The handler names the family without a revision, so allow the ARN with and without one.
+        Effect   = "Allow"
+        Action   = "ecs:RunTask"
+        Resource = [local.task_definition_arn, "${local.task_definition_arn}:*"]
+        Condition = {
+          ArnEquals = { "ecs:cluster" = "${local.ecs_arn_prefix}:cluster/${var.cluster_name}" }
+        }
       },
       {
         # RunTask tags the task with the run IDs from the webhook.
         Effect   = "Allow"
         Action   = "ecs:TagResource"
-        Resource = "*"
+        Resource = "${local.ecs_arn_prefix}:task/${var.cluster_name}/*"
         Condition = {
           StringEquals = { "ecs:CreateAction" = "RunTask" }
         }
       },
       {
-        Effect = "Allow"
-        Action = [
-          "iam:PassRole"
-        ]
-        Resource = "*"
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = var.task_role_arns
+        Condition = {
+          StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" }
+        }
       }
     ]
   })

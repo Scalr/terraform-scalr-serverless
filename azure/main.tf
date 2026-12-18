@@ -23,6 +23,11 @@ locals {
     ? var.agent_image_registry
     : "docker.io/${var.agent_image_registry}"
   )
+  agent_image = (
+    var.agent_image_digest == null
+    ? "${local.agent_image_repository}:${var.agent_image_tag}"
+    : "${local.agent_image_repository}@${var.agent_image_digest}"
+  )
   registry_credentials = startswith(lower(local.agent_image_repository), "docker.io/") ? var.docker_hub_credentials : null
 }
 
@@ -63,10 +68,10 @@ module "registry" {
   name                = var.name_prefix
   location            = var.azure_location
   resource_group_name = module.resource_group.name
-  source_image        = "${local.agent_image_repository}:${var.agent_image_tag}"
+  source_image        = local.agent_image
   source_credentials  = local.registry_credentials
   # The first apply of a day imports latest again.
-  refresh_key = var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
+  refresh_key = var.agent_image_digest == null && var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }
 
 module "agent_pool" {
@@ -103,6 +108,7 @@ module "webhook" {
   name                         = var.name_prefix
   location                     = var.azure_location
   resource_group_name          = module.resource_group.name
+  resource_group_id            = module.resource_group.id
   subnet_id                    = module.networking.subnet_id
   container_image              = module.registry.image
   registry_server              = module.registry.login_server

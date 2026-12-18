@@ -13,6 +13,11 @@ variable "resource_group_name" {
   type        = string
 }
 
+variable "resource_group_id" {
+  description = "Resource group ID for the custom role that starts the agent job"
+  type        = string
+}
+
 variable "subnet_id" {
   description = "Optional subnet ID for the Container Apps environment"
   type        = string

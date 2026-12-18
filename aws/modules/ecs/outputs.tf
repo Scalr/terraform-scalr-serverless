@@ -8,6 +8,11 @@ output "task_definition_arn" {
   value       = aws_ecs_task_definition.webhook.arn
 }
 
+output "task_role_arns" {
+  description = "The ARNs of the task role and the task execution role of the task definition"
+  value       = [aws_iam_role.ecs_task_role.arn, aws_iam_role.ecs_task_execution_role.arn]
+}
+
 output "container_name" {
   description = "The name of the agent container in the ECS task definition"
   value       = var.task_name

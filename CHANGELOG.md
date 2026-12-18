@@ -6,16 +6,21 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 
 ### Breaking
 
+- On Azure, the deployment identity now needs permission to create a [custom role](azure/README.md#prerequisites) in the resource group. The module replaces API Management's Contributor assignment with permission to start the agent job. Webhooks can return `403` until the new assignment takes effect.
 - Upgrade the Scalr provider to 3.23.0 or later, even if mTLS is off. If your lock file pins an older version, run `tofu init -upgrade` or `terraform init -upgrade`.
 - Remove `SCALR_AGENT_TOKEN` and `SCALR_AGENT_SINGLE` from `agent_environment`. The modules now reject these names regardless of case.
 
 ### Added
 
+- Pin the agent image by SHA-256 digest with `agent_image_digest` on either platform.
 - Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` for a Scalr-issued certificate or supply your own. The module replaces the key and the certificate it issues on the first apply in the last 7 days before the certificate expires.
 - On Azure, set [`docker_hub_credentials`](azure/README.md#agent-image) to avoid anonymous pull limits when importing the agent image.
 
 ### Changed
 
+- On AWS, the Lambda role allows only what the function uses: `ecs:RunTask` on the agent task definition, `iam:PassRole` on the two roles of that task, and writes to its own log group. It no longer allows `ecs:StopTask` or `ecs:DescribeTasks`.
+- On AWS, EFS accepts NFS only from the agent task security group.
+- On Azure, the webhook returns the job start status and `{}` without forwarding Azure response headers or error details.
 - Both launchers report `Scalr-Launcher-Version: 0.2.0`. The webhook API is unchanged. Launchers reporting `0.1.0` remain compatible.
 
 ### Fixed

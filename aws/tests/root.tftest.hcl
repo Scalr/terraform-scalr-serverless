@@ -60,3 +60,39 @@ run "agent_mtls_plans_with_a_module_issued_certificate" {
     scalr_agent_mtls_enabled = true
   }
 }
+
+run "cache_allows_the_agent_task_security_group" {
+  command = plan
+
+  variables {
+    scalr_agent_cache_enabled = true
+  }
+
+  assert {
+    condition     = length(module.efs) == 1
+    error_message = "Enabling the cache must plan EFS alongside the ECS task security group."
+  }
+}
+
+run "agent_image_pinned_by_digest" {
+  command = plan
+
+  variables {
+    agent_image_digest = "sha256:${sha256("agent")}"
+  }
+
+  assert {
+    condition     = local.agent_image == "scalr/agent@${var.agent_image_digest}"
+    error_message = "Use the pinned image digest without appending the default tag."
+  }
+}
+
+run "agent_image_rejects_incomplete_digest" {
+  command = plan
+
+  variables {
+    agent_image_digest = "sha256:abcd"
+  }
+
+  expect_failures = [var.agent_image_digest]
+}

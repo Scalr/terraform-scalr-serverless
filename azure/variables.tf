@@ -24,12 +24,12 @@ variable "agent_pool_name" {
 
 variable "agent_image_registry" {
   type        = string
-  description = "Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. Set `docker_hub_credentials` to authenticate with Docker Hub"
+  description = "Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set `agent_image_tag` or `agent_image_digest` separately. Set `docker_hub_credentials` to authenticate with Docker Hub"
   default     = "scalr/agent"
 
   validation {
     condition     = !can(regex("(:[^/]*|@.*)$", var.agent_image_registry))
-    error_message = "Set agent_image_registry without a tag or digest, and the tag with agent_image_tag."
+    error_message = "Set the repository in agent_image_registry and the tag or digest in agent_image_tag or agent_image_digest."
   }
 }
 
@@ -41,6 +41,17 @@ variable "agent_image_tag" {
   validation {
     condition     = can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.agent_image_tag))
     error_message = "agent_image_tag must be an image tag, such as x.y.z or latest."
+  }
+}
+
+variable "agent_image_digest" {
+  type        = string
+  description = "Agent image digest (`sha256:` and 64 lowercase hex digits). Overrides `agent_image_tag`"
+  default     = null
+
+  validation {
+    condition     = var.agent_image_digest == null || can(regex("^sha256:[0-9a-f]{64}$", var.agent_image_digest))
+    error_message = "agent_image_digest must be sha256: followed by 64 lowercase hexadecimal digits."
   }
 }
 

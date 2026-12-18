@@ -141,3 +141,29 @@ run "docker_hub_credentials_require_a_token" {
 
   expect_failures = [var.docker_hub_credentials]
 }
+
+run "agent_image_pinned_by_digest" {
+  command = plan
+
+  variables {
+    agent_image_digest = "sha256:${sha256("agent")}"
+  }
+
+  assert {
+    condition = (
+      local.agent_image == "docker.io/scalr/agent@${var.agent_image_digest}" &&
+      endswith(module.registry.image, "/scalr/agent@${var.agent_image_digest}")
+    )
+    error_message = "Import and run the same digest without appending the default tag."
+  }
+}
+
+run "agent_image_rejects_incomplete_digest" {
+  command = plan
+
+  variables {
+    agent_image_digest = "sha256:abcd"
+  }
+
+  expect_failures = [var.agent_image_digest]
+}

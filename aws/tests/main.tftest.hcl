@@ -10,6 +10,18 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:iam::123456789012:role/mock" }
   }
 
+  mock_data "aws_partition" {
+    defaults = { partition = "aws" }
+  }
+
+  mock_data "aws_region" {
+    defaults = { name = "us-east-1" }
+  }
+
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+
   mock_data "aws_iam_policy_document" {
     defaults = { json = "{}" }
   }
@@ -32,6 +44,7 @@ variables {
   function_name     = "scalr-agent"
   cluster_name      = "scalr-agent-pool-cluster"
   task_definition   = "scalr-agent-run"
+  task_role_arns    = ["arn:aws:iam::123456789012:role/task", "arn:aws:iam::123456789012:role/execution"]
   container_name    = "scalr-agent-run"
   security_group_id = "sg-0123456789abcdef0"
   subnet_ids        = ["subnet-a", "subnet-b"]
@@ -40,6 +53,9 @@ variables {
   runtime           = "python3.13"
   timeout           = 30
   memory_size       = 128
+
+  # Security group allowed to mount EFS.
+  task_security_group_id = "sg-0123456789abcdef0"
 
   # Inputs of the ECS module runs.
   vpc_id              = "vpc-0123456789abcdef0"
@@ -135,6 +151,58 @@ run "lambda_targets_the_agent_task" {
     condition     = aws_lambda_function.scalr_webhook.logging_config[0].log_format == "JSON"
     error_message = "The Lambda function must write JSON logs to keep structured fields."
   }
+
+  assert {
+    condition = toset(flatten(jsondecode(aws_iam_role_policy.lambda_execution_policy.policy).Statement[*].Action)) == toset([
+      "ecs:RunTask", "ecs:TagResource", "iam:PassRole",
+      "logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents",
+    ])
+    error_message = "Lambda may only launch and tag tasks, pass their roles and write logs."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.lambda_execution_policy.policy).Statement :
+      toset(s.Resource) == toset([
+        "arn:aws:ecs:us-east-1:123456789012:task-definition/scalr-agent-run",
+        "arn:aws:ecs:us-east-1:123456789012:task-definition/scalr-agent-run:*",
+      ]) &&
+      s.Condition.ArnEquals["ecs:cluster"] == "arn:aws:ecs:us-east-1:123456789012:cluster/scalr-agent-pool-cluster"
+      if s.Action == "ecs:RunTask"
+    ])
+    error_message = "Only run revisions of the agent task family on its own cluster."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.lambda_execution_policy.policy).Statement :
+      toset(s.Resource) == toset(var.task_role_arns) &&
+      s.Condition.StringEquals["iam:PassedToService"] == "ecs-tasks.amazonaws.com"
+      if s.Action == "iam:PassRole"
+    ])
+    error_message = "Only pass the agent task role and execution role to ECS tasks."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.lambda_execution_policy.policy).Statement :
+      s.Resource == "arn:aws:ecs:us-east-1:123456789012:task/scalr-agent-pool-cluster/*" &&
+      s.Condition.StringEquals["ecs:CreateAction"] == "RunTask"
+      if s.Action == "ecs:TagResource"
+    ])
+    error_message = "Only tag tasks when launching them in the agent cluster."
+  }
+
+  assert {
+    condition = one([
+      for s in jsondecode(aws_iam_role_policy.lambda_execution_policy.policy).Statement :
+      toset(s.Resource) == toset([
+        "arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/scalr-agent",
+        "arn:aws:logs:us-east-1:123456789012:log-group:/aws/lambda/scalr-agent:*",
+      ]) if contains(flatten([s.Action]), "logs:CreateLogGroup")
+    ])
+    error_message = "Lambda must log only to its own log group and streams."
+  }
 }
 
 run "lambda_rejects_runtimes_before_python_3_11" {
@@ -151,7 +219,7 @@ run "lambda_rejects_runtimes_before_python_3_11" {
   expect_failures = [var.runtime]
 }
 
-run "cache_waits_for_mount_target_dns" {
+run "cache_mount_target_access_and_dns" {
   command = plan
 
   module {
@@ -160,8 +228,18 @@ run "cache_waits_for_mount_target_dns" {
 
   variables {
     vpc_id          = "vpc-0123456789abcdef0"
-    vpc_cidr        = "10.0.0.0/16"
     throughput_mode = "elastic"
+  }
+
+  assert {
+    condition = (
+      one(aws_security_group.efs.ingress).from_port == 2049 &&
+      one(aws_security_group.efs.ingress).to_port == 2049 &&
+      one(aws_security_group.efs.ingress).protocol == "tcp" &&
+      one(aws_security_group.efs.ingress).security_groups == toset([var.task_security_group_id]) &&
+      length(coalesce(one(aws_security_group.efs.ingress).cidr_blocks, [])) == 0
+    )
+    error_message = "Only the agent task security group may connect to EFS over NFS."
   }
 
   assert {
@@ -183,7 +261,6 @@ run "cache_bills_provisioned_throughput_only_in_provisioned_mode" {
   variables {
     name                   = "scalr-agent"
     vpc_id                 = "vpc-0123456789abcdef0"
-    vpc_cidr               = "10.0.0.0/16"
     throughput_mode        = "elastic"
     provisioned_throughput = 100
   }
@@ -204,7 +281,6 @@ run "cache_provisioned_mode_requires_throughput" {
   variables {
     name            = "scalr-agent"
     vpc_id          = "vpc-0123456789abcdef0"
-    vpc_cidr        = "10.0.0.0/16"
     throughput_mode = "provisioned"
   }
 

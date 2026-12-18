@@ -54,12 +54,12 @@ variable "ecs_limit_memory" {
 
 variable "agent_image_registry" {
   type        = string
-  description = "Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`"
+  description = "Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set `agent_image_tag` or `agent_image_digest` separately"
   default     = "scalr/agent"
 
   validation {
     condition     = !can(regex("(:[^/]*|@.*)$", var.agent_image_registry))
-    error_message = "Set agent_image_registry without a tag or digest, and the tag with agent_image_tag."
+    error_message = "Set the repository in agent_image_registry and the tag or digest in agent_image_tag or agent_image_digest."
   }
 }
 
@@ -74,6 +74,16 @@ variable "agent_image_tag" {
   }
 }
 
+variable "agent_image_digest" {
+  type        = string
+  description = "Agent image digest (`sha256:` and 64 lowercase hex digits). Overrides `agent_image_tag`"
+  default     = null
+
+  validation {
+    condition     = var.agent_image_digest == null || can(regex("^sha256:[0-9a-f]{64}$", var.agent_image_digest))
+    error_message = "agent_image_digest must be sha256: followed by 64 lowercase hexadecimal digits."
+  }
+}
 
 variable "lambda_function_name" {
   type        = string

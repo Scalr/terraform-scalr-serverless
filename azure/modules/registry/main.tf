@@ -84,14 +84,18 @@ resource "terraform_data" "import_image" {
         echo "See https://github.com/Scalr/terraform-scalr-serverless/blob/main/azure/README.md#apply-fails-while-importing-the-agent-image" >&2
         exit 1
       fi
+      # Import a pinned manifest without adding a tag to it.
+      case "$IMAGE_REF" in
+        *@*) set -- --repository "$${IMAGE_REF%@*}" ;;
+        *)   set -- --image "$IMAGE_REF" ;;
+      esac
       # The Azure CLI reads @- from stdin. Keep the token out of the command line on every attempt.
-      set --
       if [ -n "$SOURCE_USERNAME" ]; then
-        set -- --username "$SOURCE_USERNAME" --password @-
+        set -- "$@" --username "$SOURCE_USERNAME" --password @-
       fi
       for attempt in 1 2 3; do
         printf '%s' "$source_token" | az acr import --subscription "$SUBSCRIPTION_ID" --name "$REGISTRY_NAME" \
-          --source "$SOURCE_IMAGE" --image "$IMAGE_REF" --force "$@" && exit 0
+          --source "$SOURCE_IMAGE" --force "$@" && exit 0
         echo "Image import attempt $attempt failed" >&2
         [ "$attempt" -lt 3 ] && sleep 30
       done

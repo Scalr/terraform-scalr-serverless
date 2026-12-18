@@ -58,10 +58,25 @@ resource "azurerm_api_management_subscription" "webhook" {
   state               = "active"
 }
 
-resource "azurerm_role_assignment" "apim_job_contributor" {
-  scope                = azurerm_container_app_job.scalr_agent.id
-  role_definition_name = "Contributor"
-  principal_id         = azurerm_api_management.this.identity[0].principal_id
+# The built-in Container Apps Jobs Operator role also grants listSecrets through its action wildcard.
+resource "azurerm_role_definition" "apim_job_start" {
+  name  = "${var.name}-apim-job-start"
+  scope = var.resource_group_id
+
+  permissions {
+    actions = ["Microsoft.App/jobs/start/action"]
+  }
+}
+
+moved {
+  from = azurerm_role_assignment.apim_job_contributor
+  to   = azurerm_role_assignment.apim_job_start
+}
+
+resource "azurerm_role_assignment" "apim_job_start" {
+  scope              = azurerm_container_app_job.scalr_agent.id
+  role_definition_id = azurerm_role_definition.apim_job_start.role_definition_resource_id
+  principal_id       = azurerm_api_management.this.identity[0].principal_id
 }
 
 # --- Container Apps Environment & Job ---
@@ -196,13 +211,18 @@ locals {
           }</set-body>
           <authentication-managed-identity resource="https://management.azure.com/" />
         </send-request>
-        <return-response response-variable-name="job-response">
+        <return-response>
+          <set-status code='@(((IResponse)context.Variables["job-response"]).StatusCode)' reason="Job start" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
           <set-header name="Scalr-Launcher-Type" exists-action="override">
             <value>${local.launcher_type}</value>
           </set-header>
           <set-header name="Scalr-Launcher-Version" exists-action="override">
             <value>${var.launcher_version}</value>
           </set-header>
+          <set-body>{}</set-body>
         </return-response>
       </inbound>
     </policies>

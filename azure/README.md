@@ -46,10 +46,11 @@ API Management (APIM) authenticates each webhook using the subscription key in t
 
 Scalr delivers each webhook at least once and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Container Apps Job start API has no idempotency key, so this module does not deduplicate deliveries. A retry can start an extra agent. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that agent finds its task taken and exits.
 
-Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
+The webhook returns the job start status and `{}`. Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
 ## Prerequisites
 
+- Permission to create a [custom role](https://learn.microsoft.com/azure/role-based-access-control/custom-roles) in the resource group (`Microsoft.Authorization/roleDefinitions/write`) and assign it on the agent job.
 - The Azure CLI. The module imports the agent image with `az acr import`. When `ARM_CLIENT_ID` and `ARM_TENANT_ID` are set with `ARM_CLIENT_SECRET` or an OIDC token (`ARM_OIDC_TOKEN` or `ARM_OIDC_TOKEN_FILE_PATH`), the import signs the CLI in with that service principal. Otherwise, sign in with `az login`.
 - A POSIX shell at `/bin/sh` for the image import, such as on Linux, macOS, or WSL on Windows.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
@@ -139,7 +140,7 @@ To authenticate with Docker Hub, set `docker_hub_credentials = { username = "myu
 
 With `latest`, the first apply of each day imports the image again, so that plan shows the import replaced. Nothing runs between applies, so the job uses the image of the last apply.
 
-For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
+For production, choose a release with `agent_image_tag = "x.y.z"` or pin the exact image with `agent_image_digest = "sha256:<64 lowercase hex digits>"`. The digest overrides the tag and disables daily imports. See the [versioning policy](../README.md#versioning-policy).
 
 ## Agent mTLS
 
@@ -275,6 +276,7 @@ The `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables s
 ## Security
 
 - **Webhook**: API Management accepts a request only with the subscription key. It does not check the source IP address.
+- **API Management identity**: the module grants only `Microsoft.App/jobs/start/action` on the agent job. Azure lets a caller with this permission [override the image for an execution and use job secrets](https://learn.microsoft.com/azure/container-apps/jobs#permissions). Restrict who can edit the webhook policy.
 - **Agent token**: stored as a secret of the Container Apps Job. Values in `agent_environment` are plain text in the job, so do not put secrets there.
 - **Registry**: the Container Registry uses admin credentials and allows public network access.
 - **Cache**: when enabled, all runs of the pool share it. See [Cache persistence](#cache-persistence).
@@ -408,8 +410,9 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | resource_group_name | Resource group name | `"scalr-serverless-rg"` |
 | name_prefix | Prefix for all resource names. API Management, the registry, and the storage account need names that are unique across Azure | `"scalr-agent"` |
 | agent_pool_name | Scalr agent pool name | `"azure-serverless"` |
-| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. Set `docker_hub_credentials` to authenticate with Docker Hub | `"scalr/agent"` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set `agent_image_tag` or `agent_image_digest` separately. Set `docker_hub_credentials` to authenticate with Docker Hub | `"scalr/agent"` |
 | agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, the first apply of each day imports the image again. See the versioning policy in the README | `"latest"` |
+| agent_image_digest | Agent image digest (`sha256:` and 64 lowercase hex digits). Overrides `agent_image_tag` | `null` |
 | docker_hub_credentials | Docker Hub username and read-only access token for the [agent image](#agent-image) import. Other registries always use anonymous pulls | `null` |
 | container_cpu | CPU cores per job execution | `4` |
 | container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |

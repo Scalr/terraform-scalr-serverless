@@ -196,7 +196,7 @@ If you skip step 1, the destroy deletes the agent pool token and then fails with
 
 The modules deploy the [Scalr Agent](https://docs.scalr.io/docs/agent-pools) from the [`scalr/agent`](https://hub.docker.com/r/scalr/agent) image. The agent is versioned independently from the modules.
 
-For production, choose an agent version when you set up the pool, and pin it with `agent_image_tag`. A new agent release can include breaking changes, so read the [Scalr Agent changelog](https://docs.scalr.io/docs/changelog) before you upgrade. To upgrade the agent, change the tag to a [newer release](https://hub.docker.com/r/scalr/agent/tags) and apply.
+For production, set `agent_image_tag` to a [release](https://hub.docker.com/r/scalr/agent/tags) or pin the exact image with `agent_image_digest = "sha256:<64 lowercase hex digits>"`. The digest takes precedence over the tag. Read the [Scalr Agent changelog](https://docs.scalr.io/docs/changelog) before changing the tag or digest and applying.
 
 With the default `latest`, which the quick start uses, the pool picks up new agent releases, including breaking ones, without a change on your side. On AWS, each run pulls the image. On Azure, the module imports it into the registry on the first apply of each day.
 

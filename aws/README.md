@@ -149,7 +149,7 @@ The values are stored in plain text in the ECS task definition. Do not put secre
 
 The agent runs `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub. Fargate pulls the image when each task starts, so with `latest`, each run gets the newest agent.
 
-For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
+For production, choose a release with `agent_image_tag = "x.y.z"` or pin the exact image with `agent_image_digest = "sha256:<64 lowercase hex digits>"`. The digest overrides the tag. See the [versioning policy](../README.md#versioning-policy).
 
 ## Agent mTLS
 
@@ -284,8 +284,9 @@ The `scalr_agent_cache_throughput_mode` variable sets the EFS [throughput mode](
 
 - **Webhook**: API Gateway accepts a request only with the API key and from a [Scalr IP address](https://scalr.io/.well-known/allowlist.txt). `allow_all_ingress = true` drops the IP check and also allows inbound traffic to the agent tasks, so use it only for testing.
 - **Agent token**: stored in Secrets Manager. Values in `agent_environment` are plain text in the task definition, so do not put secrets there.
+- **Lambda role**: the function can start only the agent task definition, pass only the two roles of that task to ECS, and write only to its own log group.
 - **Network**: agent tasks run in public subnets with a public IP address and unrestricted outbound traffic.
-- **Cache**: when enabled, all runs of the pool share it. See [Cache persistence](#cache-persistence).
+- **Cache**: when enabled, all runs of the pool share it. EFS accepts NFS only from the agent task security group. See [Cache persistence](#cache-persistence).
 
 ## Cost estimate
 
@@ -368,7 +369,7 @@ aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn> \
   --query 'tasks[].{task: stoppedReason, containers: containers[].reason}'
 ```
 
-Check that `agent_image_registry` with the `agent_image_tag` tag exists, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. The agent logs are in CloudWatch:
+Check that the tag or digest exists in `agent_image_registry`, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. The agent logs are in CloudWatch:
 
 ```shell
 aws logs filter-log-events --log-group-name /ecs/scalr-agent-pool-cluster
@@ -426,8 +427,9 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 | ecs_task_name | ECS task definition family and agent container name | `"scalr-agent-run"` |
 | ecs_limit_cpu | ECS task CPU units (1024 = 1 vCPU) | `4096` |
 | ecs_limit_memory | ECS task memory (MB). With 4 vCPU, Fargate accepts 8192 to 30720 | `8192` |
-| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag` | `"scalr/agent"` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set `agent_image_tag` or `agent_image_digest` separately | `"scalr/agent"` |
 | agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, each task pulls the newest agent. See the versioning policy in the README | `"latest"` |
+| agent_image_digest | Agent image digest (`sha256:` and 64 lowercase hex digits). Overrides `agent_image_tag` | `null` |
 | lambda_function_name | Lambda function name. Its IAM role and policy names start with it | `"scalr-agent"` |
 | lambda_handler | Lambda handler | `"lambda_function.lambda_handler"` |
 | lambda_runtime | Lambda Python runtime. The handler requires `python3.11` or later | `"python3.13"` |

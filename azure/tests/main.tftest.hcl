@@ -22,6 +22,7 @@ variables {
   name                = "scalr-agent"
   location            = "eastus"
   resource_group_name = "scalr-serverless-rg"
+  resource_group_id   = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/scalr-serverless-rg"
   container_image     = "scalr/agent:latest"
   scalr_url           = "https://example.scalr.io"
   scalr_agent_token   = "token"
@@ -40,8 +41,31 @@ run "webhook_starts_a_single_run_agent" {
   }
 
   assert {
+    condition = (
+      strcontains(local.policy_xml, "<return-response>") &&
+      strcontains(local.policy_xml, ".StatusCode") &&
+      strcontains(local.policy_xml, "<set-body>{}</set-body>")
+    )
+    error_message = "Return the job start status with an empty JSON object and no ARM response headers."
+  }
+
+  assert {
     condition     = azurerm_api_management_api.webhook.subscription_required
     error_message = "The webhook API must require a subscription key."
+  }
+
+  assert {
+    condition     = toset(one(azurerm_role_definition.apim_job_start.permissions).actions) == toset(["Microsoft.App/jobs/start/action"])
+    error_message = "The webhook role must only allow starting the Container Apps Job."
+  }
+
+  assert {
+    condition = (
+      azurerm_role_assignment.apim_job_start.scope == azurerm_container_app_job.scalr_agent.id &&
+      azurerm_role_assignment.apim_job_start.role_definition_id == azurerm_role_definition.apim_job_start.role_definition_resource_id &&
+      azurerm_role_assignment.apim_job_start.principal_id == azurerm_api_management.this.identity[0].principal_id
+    )
+    error_message = "Assign the start role to the API Management identity on the agent job only."
   }
 
   assert {
