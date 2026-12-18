@@ -279,6 +279,7 @@ The `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables s
 - **API Management identity**: the module grants only `Microsoft.App/jobs/start/action` on the agent job. Azure lets a caller with this permission [override the image for an execution and use job secrets](https://learn.microsoft.com/azure/container-apps/jobs#permissions). Restrict who can edit the webhook policy.
 - **Agent token**: stored as a secret of the Container Apps Job. Values in `agent_environment` are plain text in the job, so do not put secrets there.
 - **Registry**: the Container Registry uses admin credentials and allows public network access.
+- **Runs**: a run executes in the agent container as the agent user. It can read the agent token and, with [agent mTLS](#agent-mtls), the private key, and use them to connect as an agent of the pool from another host. It can also use the identity of the job. Use a separate pool for workloads that must not share them.
 - **Cache**: when enabled, all runs of the pool share it. See [Cache persistence](#cache-persistence).
 
 ## Cost estimate
