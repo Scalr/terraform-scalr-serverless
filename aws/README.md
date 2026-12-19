@@ -161,7 +161,7 @@ Set one of these inputs. Each of them turns on mTLS:
 
 | Input | Certificate | Where the private key is kept |
 | --- | --- | --- |
-| `scalr_agent_mtls_enabled` | The module issues it in the same apply and renews it on an apply after 85% of its lifetime has passed | The Terraform state and Secrets Manager |
+| `scalr_agent_mtls_enabled` | The module issues it in the same apply and renews it on an apply after 70% of its lifetime has passed | The Terraform state and Secrets Manager |
 | `scalr_agent_tls` | You issue and rotate it, and pass the PEM values | The Terraform state and Secrets Manager |
 | `scalr_agent_tls_secrets` | You issue and rotate it, and store it in Secrets Manager | Only your Secrets Manager secrets |
 
@@ -171,24 +171,21 @@ Scalr refuses to turn on mTLS enforcement while agents without a client certific
 
 Set `scalr_agent_mtls_enabled = true` and apply. In one apply, the module creates a private key and a CSR, has Scalr sign the CSR, and turns on mTLS enforcement for the pool.
 
-The certificate is valid for 90 days. Nothing renews it between applies. The first apply after 85% of that lifetime has passed renews it. The module creates a new private key, Scalr signs a certificate for it, and the module revokes the old certificate. Agents started afterwards use the new pair.
+The certificate is valid for 90 days. The first apply after 70% of that lifetime has passed renews it: the module issues a new key and certificate and revokes the old certificate.
 
-To keep the certificate valid, apply the module at least once in the last 15% of the lifetime, for example with a weekly scheduled run of its workspace. Create the plan in that period too, because a plan saved earlier does not contain the renewal. Without an apply, the certificate expires, and agents cannot connect until you apply the module.
+Apply the module regularly, for example with a weekly scheduled run of its workspace. The renewal then happens before Scalr starts to warn about the certificate, at 80% of its lifetime. Without an apply, the certificate expires, and agents cannot connect until you apply the module.
 
-A renewal revokes the certificate that running agents use:
+A renewal revokes the certificate that running agents use. Apply the module when no runs are in progress on the pool, and do not run that apply on this agent pool.
 
-- Apply the module when no runs are in progress on the pool. A plan that contains a renewal shows `scalr_agent_pool_mtls_certificate.agent[0]` as replaced.
-- Do not run that apply on this agent pool. A run on this pool loses its connection to Scalr during its own apply, and it cannot start after the certificate expires.
-
-Scalr warns about the certificate on the **Certificates** tab of the pool once 80% of its lifetime has passed, which is before an apply starts to renew it. To renew the certificate earlier, or when its private key may be compromised, start a new 90-day period:
+To renew the certificate earlier, or when its private key may be compromised, start a new 90-day period:
 
 ```shell
 tofu apply -replace='module.agent_pool.time_rotating.agent_certificate[0]'
 ```
 
-The resource addresses in this section are for an apply from the `aws` directory. When your configuration calls the module, prefix them with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.time_rotating.agent_certificate[0]`.
+When your configuration calls the module, prefix the resource addresses in this section with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.time_rotating.agent_certificate[0]`.
 
-### Your own certificate
+### Certificate issued manually
 
 The module creates the agent pool, so issue the certificate for that pool after the first apply:
 
@@ -225,23 +222,23 @@ The module creates the agent pool, so issue the certificate for that pool after 
 
 The Task Execution Role can read only the agent token and these two secrets. With mTLS, `agent_environment` cannot set the `SCALR_AGENT_TLS_*` options.
 
-Nothing renews your own certificate. Note when it expires, which the **Certificates** tab of the pool shows. Scalr warns on that tab once 80% of the lifetime of a recently used certificate has passed. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). To rotate the certificate, repeat steps 2 and 3 for the same pool before it expires, and replace the old values:
+Nothing renews a certificate that you issue manually. Note when it expires, which the **Certificates** tab of the pool shows. Scalr warns on that tab once 80% of the lifetime of a recently used certificate has passed. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). To rotate the certificate, repeat steps 2 and 3 for the same pool before it expires, and replace the old values:
 
 - **`scalr_agent_tls_secrets`:** update both secrets. Agents started afterwards use the new values. A task that starts between the two updates gets a mismatched pair and fails to start, so update them when no runs are starting.
-- **`scalr_agent_tls`:** change the values and apply the module again. The task definition names the versions of both secrets, so a task gets a matching pair.
+- **`scalr_agent_tls`:** change the values and apply the module again.
 
 Verify that a new run uses the new certificate. Wait for all runs started with the old certificate to finish, then revoke it on the **Certificates** tab.
 
 ### Pool token and Scalr URL
 
-A pool token holds the Scalr host that the agent connects to, and a token created before mTLS enforcement points to the regular host. When an mTLS input is set, the module creates a second agent pool token after it turns on enforcement and gives that token to the agents. The agent takes the mTLS host of the account, such as `https://<account>.mtls.scalr.io`, from it. Leave `scalr_url` unset.
+Leave `scalr_url` unset. With an mTLS input, the module gives the agents a pool token that holds the mTLS host of the account, such as `https://<account>.mtls.scalr.io`.
 
-The first token stays. Switching between the mTLS inputs keeps enforcement on. Removing all of them turns enforcement off, and the agents use the first token again.
+Switching between the mTLS inputs keeps enforcement on. Removing all of them turns enforcement off.
 
 ### Recover from a failed apply
 
-- **Signing the certificate or turning on enforcement fails.** The agents keep connecting with the first token. If Scalr reports agents without a client certificate, apply again when no runs are in progress.
-- **The apply fails after enforcement is on**, for example when it creates the second token or stores it for the agents. Agents cannot connect until an apply completes. Fix the cause and apply again, or remove the mTLS inputs and apply to turn enforcement off.
+- **Signing the certificate or turning on enforcement fails.** The agents keep connecting without mTLS. If Scalr reports agents without a client certificate, apply again when no runs are in progress.
+- **The apply fails after enforcement is on.** Agents cannot connect until an apply completes. Fix the cause and apply again, or remove the mTLS inputs and apply to turn enforcement off.
 - **Enforcement is already on for the pool**, for example turned on in Scalr. The apply fails. Import the enforcement, then apply again:
 
   ```shell

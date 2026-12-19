@@ -46,12 +46,12 @@ resource "scalr_agent_pool_mtls_enforcement" "webhook" {
 
 locals {
   mtls_certificate_lifetime_hours = 90 * 24
-  # Scalr warns about a certificate once 80% of its lifetime has passed. The renewal starts after
-  # that, so the warning is visible before an apply renews the certificate.
-  mtls_certificate_renew_after_share = 0.85
+  # Scalr warns about a certificate once 80% of its lifetime has passed. The renewal starts
+  # before that, so a module applied every week renews the certificate before the warning.
+  mtls_certificate_renew_after_share = 0.7
 }
 
-# Nothing renews a certificate between applies. This period ends once 85% of the certificate
+# Nothing renews a certificate between applies. This period ends once 70% of the certificate
 # lifetime has passed, and the first apply after that starts a new period, which replaces the key
 # and the certificate.
 resource "time_rotating" "agent_certificate" {

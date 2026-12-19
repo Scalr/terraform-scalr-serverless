@@ -62,8 +62,8 @@ run "turning_on_mtls_adds_an_mtls_token" {
   }
 
   assert {
-    condition     = scalr_agent_pool_mtls_certificate.agent[0].not_valid_after == timeadd(time_rotating.agent_certificate[0].rotation_rfc3339, "324h")
-    error_message = "An apply after 85% of the certificate lifetime has passed must renew it."
+    condition     = scalr_agent_pool_mtls_certificate.agent[0].not_valid_after == timeadd(time_rotating.agent_certificate[0].rotation_rfc3339, "648h")
+    error_message = "An apply after 70% of the certificate lifetime has passed must renew it."
   }
 }
 
