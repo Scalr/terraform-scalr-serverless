@@ -316,7 +316,7 @@ The other commands use the default resource names. Replace them if you set `reso
 
 If Docker Hub returns `TOOMANYREQUESTS`, [authenticate the import](#agent-image) or wait for the pull limit to reset, then run `tofu apply` again.
 
-With `The Azure CLI is not signed in`, the import found no sign-in. On your machine, run `az login`. In a Scalr workspace, link an [Azure provider configuration](https://docs.scalr.io/docs/azure) that uses a client secret or OIDC, and enable **Export provider configuration as shell variables into the run pipeline** on it.
+With `Azure CLI is not signed in`, the import found no sign-in. On your machine, run `az login`. In a Scalr workspace, link an [Azure provider configuration](https://docs.scalr.io/docs/azure) that uses a client secret or OIDC, and enable **Export provider configuration as shell variables into the run pipeline** on it.
 
 ### Apply fails with `MissingSubscriptionRegistration`
 
