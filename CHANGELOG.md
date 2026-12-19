@@ -13,7 +13,7 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 ### Added
 
 - Pin the agent image by SHA-256 digest with `agent_image_digest` on either platform.
-- Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` for a Scalr-issued certificate or supply your own. The module replaces the key and the certificate it issues on the first apply in the last 7 days before the certificate expires.
+- Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` for a Scalr-issued certificate or supply your own. The module replaces the key and the certificate it issues on the first apply after 85% of its lifetime has passed.
 - On Azure, set [`docker_hub_credentials`](azure/README.md#agent-image) to avoid anonymous pull limits when importing the agent image.
 
 ### Changed
