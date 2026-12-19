@@ -10,6 +10,7 @@ Product documentation: [Serverless agent pools](https://docs.scalr.io/docs/serve
 - [Prerequisites](#prerequisites)
 - [Installation](#installation)
 - [Agent configuration](#agent-configuration)
+- [Agent mTLS](#agent-mtls)
 - [Cache persistence](#cache-persistence)
 - [Security](#security)
 - [Cost estimate](#cost-estimate)
@@ -45,10 +46,11 @@ API Management (APIM) authenticates each webhook using the subscription key in t
 
 Scalr delivers each webhook at least once and retries a failed delivery ([webhook reference](https://docs.scalr.io/docs/serverless-webhooks#response-and-retries)). The Container Apps Job start API has no idempotency key, so this module does not deduplicate deliveries. A retry can start an extra agent. With an agent and a Scalr version that support `SCALR_AGENT_DEDICATED_TASK_ID`, that agent finds its task taken and exits.
 
-Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
+The webhook returns the job start status and `{}`. Each response reports the launcher version in the `Scalr-Launcher-Version` header and the launcher type, `scalr-azure-api-management`, in the `Scalr-Launcher-Type` header. Scalr shows both on the agent pool.
 
 ## Prerequisites
 
+- Permission to create a [custom role](https://learn.microsoft.com/azure/role-based-access-control/custom-roles) in the resource group (`Microsoft.Authorization/roleDefinitions/write`) and assign it on the agent job.
 - The Azure CLI. The module imports the agent image with `az acr import`. When `ARM_CLIENT_ID` and `ARM_TENANT_ID` are set with `ARM_CLIENT_SECRET` or an OIDC token (`ARM_OIDC_TOKEN` or `ARM_OIDC_TOKEN_FILE_PATH`), the import signs the CLI in with that service principal. Otherwise, sign in with `az login`.
 - A POSIX shell at `/bin/sh` for the image import, such as on Linux, macOS, or WSL on Windows.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
@@ -57,7 +59,7 @@ For the Terraform and provider versions, see [Requirements](#requirements).
 
 ## Installation
 
-Add the module to your configuration and apply it. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
+Add the module to your configuration and apply it. Replace `v0.2.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases):
 
 ```hcl
 terraform {
@@ -68,7 +70,7 @@ terraform {
     }
     scalr = {
       source  = "scalr/scalr"
-      version = "~> 3.8"
+      version = "~> 3.23"
     }
   }
 }
@@ -79,7 +81,7 @@ provider "azurerm" {
 }
 
 module "scalr_serverless_agent_pool" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.2.0" # Pin a release tag
 
   name_prefix         = "scalr-acme"       # Globally unique name prefix
   azure_location      = "eastus"           # Azure region
@@ -132,11 +134,112 @@ The webhook policy embeds the agent container, including these values, and API M
 
 ### Agent image
 
-The module imports `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub, into the Container Registry, and the job runs the imported copy. The source registry must allow anonymous pulls.
+The module imports `agent_image_registry` with the `agent_image_tag` tag, by default `scalr/agent:latest` from Docker Hub, into the Container Registry, and the job runs the imported copy. Imports are anonymous by default.
+
+To authenticate with Docker Hub, set `docker_hub_credentials = { username = "myuser", token = var.docker_hub_token }` with a [read-only access token](https://docs.docker.com/security/access-tokens/). Protect saved plans because they can contain the token. Other registries must allow anonymous pulls.
 
 With `latest`, the first apply of each day imports the image again, so that plan shows the import replaced. Nothing runs between applies, so the job uses the image of the last apply.
 
-For production, choose and pin the agent version, such as `agent_image_tag = "x.y.z"`, since a new release can include breaking changes. See the [versioning policy](../README.md#versioning-policy).
+For production, choose a release with `agent_image_tag = "x.y.z"` or pin the exact image with `agent_image_digest = "sha256:<64 lowercase hex digits>"`. The digest overrides the tag and disables daily imports. See the [versioning policy](../README.md#versioning-policy).
+
+## Agent mTLS
+
+With [agent mTLS](https://docs.scalr.io/docs/mtls), the agent pool accepts only agents that present a client certificate issued for that pool. The module turns on mTLS enforcement for the pool and passes the certificate and its private key in PEM format to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` job secrets.
+
+Agent mTLS needs agent 1.17.0 or later. An older agent ignores these options and cannot connect to the mTLS host. See also the Scalr [requirements](https://docs.scalr.io/docs/mtls#requirements).
+
+Set one of these inputs. Each of them turns on mTLS:
+
+| Input | Certificate | Where the private key is kept |
+| --- | --- | --- |
+| `scalr_agent_mtls_enabled` | The module issues it in the same apply and renews it on an apply after 70% of its lifetime has passed | The Terraform state and the job secrets |
+| `scalr_agent_tls` | You issue and rotate it, and pass the PEM values | The Terraform state and the job secrets |
+| `scalr_agent_tls_key_vault` | You issue and rotate it, and store it in Key Vault | Only your Key Vault secrets |
+
+Scalr refuses to turn on mTLS enforcement while agents without a client certificate are online. Apply an mTLS input when no runs are in progress.
+
+### Certificate issued by the module
+
+Set `scalr_agent_mtls_enabled = true` and apply. In one apply, the module creates a private key and a CSR, has Scalr sign the CSR, and turns on mTLS enforcement for the pool.
+
+The certificate is valid for 90 days. The first apply after 70% of that lifetime has passed renews it: the module issues a new key and certificate and revokes the old certificate.
+
+Apply the module regularly, for example with a weekly scheduled run of its workspace. The renewal then happens before Scalr starts to warn about the certificate, at 80% of its lifetime. Without an apply, the certificate expires, and agents cannot connect until you apply the module.
+
+A renewal revokes the certificate that running agents use. Apply the module when no runs are in progress on the pool, and do not run that apply on this agent pool.
+
+To renew the certificate earlier, or when its private key may be compromised, start a new 90-day period:
+
+```shell
+tofu apply -replace='module.agent_pool.time_rotating.agent_certificate[0]'
+```
+
+When your configuration calls the module, prefix the resource addresses in this section with `module.<name>.`, such as `module.scalr_serverless_agent_pool.module.agent_pool.time_rotating.agent_certificate[0]`.
+
+### Certificate issued manually
+
+The module creates the agent pool, so issue the certificate for that pool after the first apply:
+
+1. Apply the module without the mTLS inputs.
+2. Create a private key and a CSR as described in [Generate a keypair and CSR](https://docs.scalr.io/docs/mtls#2-generate-a-keypair-and-csr).
+3. Sign the CSR with the API. Do not turn on mTLS for the pool in Scalr, because the module turns it on in the next apply. Until then, the pool has no **Certificates** tab to upload the CSR. Take `<agent-pool-id>` from the `agent_pool_id` output:
+
+   ```shell
+   jq -n --rawfile csr ~/.scalr-agent/ssl/scalr-agent.csr '{csr: $csr}' |
+     curl -sSf -X POST "https://<account>.scalr.io/api/iacp/v3/agent-pools/<agent-pool-id>/actions/sign-csr" \
+       -H "Authorization: Bearer $SCALR_TOKEN" -H "Content-Type: application/json" -d @- |
+     jq -r .certificate > ~/.scalr-agent/ssl/scalr-agent.crt
+   ```
+
+4. Set the certificate and the key in one of two ways and apply again:
+
+   - **Values.** The module stores them as job secrets. Terraform also keeps them in the state:
+
+     ```hcl
+     scalr_agent_tls = {
+       cert = file("~/.scalr-agent/ssl/scalr-agent.crt")
+       key  = file("~/.scalr-agent/ssl/scalr-agent.key")
+     }
+     ```
+
+   - **Key Vault secrets.** Store each value as a secret in a vault that uses Azure RBAC, and pass the versionless secret IDs and the vault's resource ID. The module creates an identity for the job and grants it the Key Vault Secrets User role on the two secrets only. Applying the role assignments needs permission to assign roles on them. The key stays out of the Terraform state:
+
+     ```hcl
+     scalr_agent_tls_key_vault = {
+       cert_secret_id = "https://scalr-agent-kv.vault.azure.net/secrets/agent-cert"
+       key_secret_id  = "https://scalr-agent-kv.vault.azure.net/secrets/agent-key"
+       key_vault_id   = azurerm_key_vault.agent.id
+     }
+     ```
+
+With mTLS, `agent_environment` cannot set the `SCALR_AGENT_TLS_*` options.
+
+Nothing renews a certificate that you issue manually. Note when it expires, which the **Certificates** tab of the pool shows. Scalr warns on that tab once 80% of the lifetime of a recently used certificate has passed. See [Rotation and revocation](https://docs.scalr.io/docs/mtls#rotation-and-revocation). To rotate the certificate, repeat steps 2 and 3 for the same pool before it expires, and replace the old values:
+
+- **`scalr_agent_tls_key_vault`:** update both Key Vault secrets. Container Apps refreshes versionless references within 30 minutes, and later executions use the new values. A job execution that starts between the two updates gets a mismatched pair and fails to start, so update them when no runs are starting.
+- **`scalr_agent_tls`:** change the values and apply the module again.
+
+Verify that a new run uses the new certificate. Wait for all runs started with the old certificate to finish, then revoke it on the **Certificates** tab.
+
+### Pool token and Scalr URL
+
+Leave `scalr_url` unset. With an mTLS input, the module gives the agents a pool token that holds the mTLS host of the account, such as `https://<account>.mtls.scalr.io`.
+
+Switching between the mTLS inputs keeps enforcement on. Removing all of them turns enforcement off.
+
+### Recover from a failed apply
+
+- **Signing the certificate or turning on enforcement fails.** The agents keep connecting without mTLS. If Scalr reports agents without a client certificate, apply again when no runs are in progress.
+- **The apply fails after enforcement is on.** Agents cannot connect until an apply completes. Fix the cause and apply again, or remove the mTLS inputs and apply to turn enforcement off.
+- **Enforcement is already on for the pool**, for example turned on in Scalr. The apply fails. Import the enforcement, then apply again:
+
+  ```shell
+  tofu import 'module.agent_pool.scalr_agent_pool_mtls_enforcement.webhook[0]' <agent-pool-id>
+  ```
+
+### Access to the private key
+
+Runs execute in the agent container as the agent user, so they can read the private key and use the job's identity. Use separate pools and certificates for workloads that must not share them.
 
 ## Cache persistence
 
@@ -170,8 +273,10 @@ The `scalr_agent_cache_access_tier` and `scalr_agent_cache_quota_gb` variables s
 ## Security
 
 - **Webhook**: API Management accepts a request only with the subscription key. It does not check the source IP address.
+- **API Management identity**: the module grants only `Microsoft.App/jobs/start/action` on the agent job. Azure lets a caller with this permission [override the image for an execution and use job secrets](https://learn.microsoft.com/azure/container-apps/jobs#permissions). Restrict who can edit the webhook policy.
 - **Agent token**: stored as a secret of the Container Apps Job. Values in `agent_environment` are plain text in the job, so do not put secrets there.
 - **Registry**: the Container Registry uses admin credentials and allows public network access.
+- **Runs**: a run executes in the agent container as the agent user. It can read the agent token and, with [agent mTLS](#agent-mtls), the private key, and use them to connect as an agent of the pool from another host. It can also use the identity of the job. Use a separate pool for workloads that must not share them.
 - **Cache**: when enabled, all runs of the pool share it. See [Cache persistence](#cache-persistence).
 
 ## Cost estimate
@@ -209,9 +314,9 @@ The other commands use the default resource names. Replace them if you set `reso
 
 ### Apply fails while importing the agent image
 
-The module imports the agent image from Docker Hub into the registry. Docker Hub limits anonymous pulls, so the import tries three times before it fails with `TOOMANYREQUESTS`. Run `tofu apply` again later.
+If Docker Hub returns `TOOMANYREQUESTS`, [authenticate the import](#agent-image) or wait for the pull limit to reset, then run `tofu apply` again.
 
-With `The Azure CLI is not signed in`, the import found no sign-in. On your machine, run `az login`. In a Scalr workspace, link an [Azure provider configuration](https://docs.scalr.io/docs/azure) that uses a client secret or OIDC, and enable **Export provider configuration as shell variables into the run pipeline** on it.
+With `Azure CLI is not signed in`, the import found no sign-in. On your machine, run `az login`. In a Scalr workspace, link an [Azure provider configuration](https://docs.scalr.io/docs/azure) that uses a client secret or OIDC, and enable **Export provider configuration as shell variables into the run pipeline** on it.
 
 ### Apply fails with `MissingSubscriptionRegistration`
 
@@ -231,7 +336,7 @@ curl -s -X POST "$(tofu output -raw webhook_url)" \
   -H "Content-Type: application/json" -d '{}'
 ```
 
-A successful request returns `200` with the job execution ID. Each request starts a new execution.
+A successful request returns the `2xx` status of the job start and an empty JSON object, `{}`. Each request starts a new execution.
 
 ### Job starts but the agent picks up no run
 
@@ -245,7 +350,9 @@ az containerapp job logs show \
   --container scalr-agent --execution <execution-name>
 ```
 
-Check `SCALR_URL` and `SCALR_AGENT_TOKEN` in the job's environment. An apply sets both from the Scalr agent pool.
+Check that `SCALR_AGENT_TOKEN` references the `scalr-token` job secret. Without mTLS, check that `SCALR_URL` points to your Scalr account.
+
+With mTLS, the module leaves `SCALR_URL` unset by default so the agent uses the host from the token. If you set `scalr_url` or `agent_environment.SCALR_URL`, make sure it points to the account's mTLS host.
 
 ### Extra execution exits without a run
 
@@ -280,6 +387,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | ---- | ------- |
 | terraform | >= 1.10 |
 | azurerm | ~> 4.0 |
+| scalr | ~> 3.23 |
 
 ### Modules
 
@@ -300,16 +408,21 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | resource_group_name | Resource group name | `"scalr-serverless-rg"` |
 | name_prefix | Prefix for all resource names. API Management, the registry, and the storage account need names that are unique across Azure | `"scalr-agent"` |
 | agent_pool_name | Scalr agent pool name | `"azure-serverless"` |
-| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set the tag with `agent_image_tag`. The registry must allow anonymous pulls | `"scalr/agent"` |
+| agent_image_registry | Agent image repository, such as `scalr/agent`. Prefix it with the registry host for a registry other than Docker Hub, such as `ghcr.io/acme/agent`. Set `agent_image_tag` or `agent_image_digest` separately. Set `docker_hub_credentials` to authenticate with Docker Hub | `"scalr/agent"` |
 | agent_image_tag | Agent image tag, such as `x.y.z`. With `latest`, the first apply of each day imports the image again. See the versioning policy in the README | `"latest"` |
+| agent_image_digest | Agent image digest (`sha256:` and 64 lowercase hex digits). Overrides `agent_image_tag` | `null` |
+| docker_hub_credentials | Docker Hub username and read-only access token for the [agent image](#agent-image) import. Other registries always use anonymous pulls | `null` |
 | container_cpu | CPU cores per job execution | `4` |
 | container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
 | job_timeout | Seconds a job execution can run before Container Apps stops it | `3600` |
 | agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
-| scalr_url | Scalr URL the agent connects to. Set it when Scalr is not at `https://<account>.scalr.io` | `null` |
+| scalr_url | Scalr URL the agent connects to. Defaults to `https://<account>.scalr.io` without mTLS. With mTLS, the agent uses the host from its pool token | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
 | scalr_agent_cache_access_tier | [Access tier](https://learn.microsoft.com/azure/storage/files/understanding-billing) of the agent cache share: `TransactionOptimized`, `Hot`, or `Cool` | `"TransactionOptimized"` |
 | scalr_agent_cache_quota_gb | Size limit of the agent cache share in GiB | `50` |
+| scalr_agent_tls | PEM client certificate and private key for [agent mTLS](#agent-mtls). The module stores them as job secrets. They are also kept in the Terraform state | `null` |
+| scalr_agent_tls_key_vault | Versionless IDs of existing Key Vault secrets with the PEM client certificate and private key for [agent mTLS](#agent-mtls), and the resource ID of their vault. The vault must use Azure RBAC. Agents started after a secret changes use the new value | `null` |
+| scalr_agent_mtls_enabled | Require an mTLS client certificate from the agents of the pool, and issue one for them in the same apply. See [Agent mTLS](#agent-mtls) | `false` |
 
 ### Outputs
 

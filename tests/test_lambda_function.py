@@ -63,6 +63,9 @@ def test_sets_agent_options_from_webhook(ecs: Stubber, is_base64: bool) -> None:
                 "SCALR_AGENT_DEDICATED_TASK_ID": "atask-1",
                 "SCALR_AGENT_TOKEN": "other-pool-token",
                 "SCALR_AGENT_SINGLE": "false",
+                "SCALR_AGENT_TLS_CERT": "other-certificate",
+                "SCALR_AGENT_TLS_KEY": "other-key",
+                "SCALR_AGENT_TLS_KEY_FILE": "/tmp/other.key",
                 "SCALR_AGENT_URL": "https://attacker.example",
                 "SCALR_AGENT_CA_CERT": "/tmp/attacker-ca.pem",
                 "SCALR_URL": "https://attacker.example",
@@ -157,9 +160,18 @@ def test_rejects_request_without_idempotency_key(
     assert call_handler(headers) == (400, {"error": "Idempotency-Key header is required"})
 
 
-def test_launch_failure_returns_502(ecs: Stubber) -> None:
-    """A launch that ECS reports as failed returns 502, so Scalr retries the delivery."""
-    ecs.add_response("run_task", {"tasks": [], "failures": [{"reason": "RESOURCE:MEMORY"}]})
+@pytest.mark.parametrize(
+    "response",
+    [
+        pytest.param({"tasks": [], "failures": [{"reason": "RESOURCE:MEMORY"}]}, id="failure"),
+        pytest.param({"tasks": [], "failures": []}, id="no-task"),
+        pytest.param({"tasks": [{}], "failures": []}, id="no-task-arn"),
+        pytest.param({}, id="empty-response"),
+    ],
+)
+def test_launch_failure_returns_502(ecs: Stubber, response: dict[str, object]) -> None:
+    """Return 502 so Scalr can retry when ECS does not confirm a task launch."""
+    ecs.add_response("run_task", response, RUN_TASK_REQUEST)
 
     assert call_handler({"Idempotency-Key": "task-1"}) == (
         502,

@@ -8,8 +8,8 @@ variable "vpc_id" {
   type        = string
 }
 
-variable "vpc_cidr" {
-  description = "VPC CIDR block for security group rules"
+variable "task_security_group_id" {
+  description = "Security group of the agent tasks that mount the cache"
   type        = string
 }
 

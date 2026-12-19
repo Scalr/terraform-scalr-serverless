@@ -2,7 +2,7 @@
 
 The Git tag sets the version. Tags are named `vX.Y.Z`, following [Semantic Versioning](https://semver.org/). The AWS and Azure modules share one version.
 
-The launcher version is the [launcher contract version](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions) that the modules implement, not the module version. Scalr shows it on the agent pool and warns about launchers that implement an older contract than it supports. `LAUNCHER_VERSION` in [aws/lambda_function.py](aws/lambda_function.py) and `launcher_version` in [azure/main.tf](azure/main.tf) must be equal; the [tests](tests/test_lambda_function.py) fail when they differ. Raise both only when the modules implement a newer contract version, and name it in the changelog entry.
+Both launchers must report the same [launcher version](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions). When you bump it, update `LAUNCHER_VERSION` in [aws/lambda_function.py](aws/lambda_function.py) and `launcher_version` in [azure/main.tf](azure/main.tf) together. Record the version in the [changelog](CHANGELOG.md) and state whether the webhook API changed.
 
 A release has three parts: a section in [CHANGELOG.md](CHANGELOG.md), the tag, and a GitHub release. No workflow runs on the tag, so you create the GitHub release yourself.
 

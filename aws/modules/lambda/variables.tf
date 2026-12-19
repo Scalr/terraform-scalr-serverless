@@ -13,6 +13,11 @@ variable "task_definition" {
   type        = string
 }
 
+variable "task_role_arns" {
+  description = "ARNs of the roles in the agent task definition. The function can pass only these to ECS"
+  type        = list(string)
+}
+
 variable "container_name" {
   description = "Name of the agent container in the ECS task definition"
   type        = string

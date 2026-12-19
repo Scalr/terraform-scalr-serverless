@@ -28,7 +28,11 @@ variable "image" {
   description = "ECS container image"
 }
 
-variable "scalr_url" {}
+variable "scalr_url" {
+  description = "Scalr URL the agent connects to. Without it, the agent takes the URL from its token"
+  type        = string
+  default     = null
+}
 
 variable "scalr_agent_token" {
   type      = string
@@ -67,7 +71,38 @@ variable "agent_environment" {
   description = "Extra environment variables for the agent container, such as SCALR_AGENT_* options. Values are not secret"
 
   validation {
-    condition     = length(setintersection(keys(var.agent_environment), ["SCALR_AGENT_TOKEN", "SCALR_AGENT_SINGLE"])) == 0
+    condition = alltrue([
+      for name in keys(var.agent_environment) :
+      !contains(["SCALR_AGENT_TOKEN", "SCALR_AGENT_SINGLE"], upper(name))
+    ])
     error_message = "agent_environment cannot set SCALR_AGENT_TOKEN or SCALR_AGENT_SINGLE. The module sets them."
   }
+
+  validation {
+    condition = (var.tls == null && var.tls_secrets == null) || alltrue([
+      for name in keys(var.agent_environment) :
+      !can(regex("^SCALR_(AGENT_)?TLS_(CERT|KEY)(_FILE)?$", upper(name)))
+    ])
+    error_message = "With agent mTLS, agent_environment cannot set the SCALR_AGENT_TLS_* options or their SCALR_TLS_* names. The module sets them."
+  }
+}
+
+variable "tls" {
+  type = object({
+    cert = string
+    key  = string
+  })
+  description = "PEM client certificate and private key for agent mTLS. The module stores them in Secrets Manager"
+  default     = null
+  sensitive   = true
+}
+
+variable "tls_secrets" {
+  type = object({
+    cert_secret_arn = string
+    key_secret_arn  = string
+    kms_key_arn     = optional(string)
+  })
+  description = "Existing Secrets Manager secrets with the PEM client certificate and private key for agent mTLS"
+  default     = null
 }

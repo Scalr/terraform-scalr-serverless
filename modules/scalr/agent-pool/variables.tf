@@ -5,7 +5,7 @@ variable "agent_pool_name" {
 }
 
 variable "scalr_url" {
-  description = "Scalr URL the agent connects to. Defaults to https://<account>.scalr.io"
+  description = "Override the default Scalr account URL or the host from the mTLS token"
   type        = string
   default     = null
 }
@@ -26,4 +26,21 @@ variable "webhook_headers" {
   description = "Headers for webhook requests with sensitivity control"
   default     = []
   sensitive   = true
+}
+
+variable "mtls_enforced" {
+  description = "Require an mTLS client certificate from the agents of the pool"
+  type        = bool
+  default     = false
+}
+
+variable "mtls_issue_certificate" {
+  description = "Issue an mTLS client certificate for the agents of the pool"
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.mtls_issue_certificate || var.mtls_enforced
+    error_message = "mtls_issue_certificate needs mtls_enforced."
+  }
 }

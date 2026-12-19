@@ -1,3 +1,12 @@
+terraform {
+  required_providers {
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.5"
+    }
+  }
+}
+
 resource "aws_efs_file_system" "cache" {
   creation_token = "${var.name}-cache"
 
@@ -28,16 +37,26 @@ resource "aws_efs_mount_target" "cache" {
   security_groups = [aws_security_group.efs.id]
 }
 
+# AWS recommends waiting 90 seconds for mount target DNS records to propagate.
+# https://docs.aws.amazon.com/efs/latest/ug/mounting-fs-mount-cmd-dns-name.html
+resource "time_sleep" "efs_dns" {
+  create_duration = "90s"
+
+  triggers = {
+    mount_target_ids = join(",", aws_efs_mount_target.cache[*].id)
+  }
+}
+
 resource "aws_security_group" "efs" {
   name        = "${var.name}-cache-efs-sg"
   description = "Security group for EFS"
   vpc_id      = var.vpc_id
 
   ingress {
-    from_port   = 2049
-    to_port     = 2049
-    protocol    = "tcp"
-    cidr_blocks = [var.vpc_cidr]
+    from_port       = 2049
+    to_port         = 2049
+    protocol        = "tcp"
+    security_groups = [var.task_security_group_id]
   }
 
   egress {

@@ -14,6 +14,7 @@ The pool uses the serverless workflow: each webhook from Scalr starts a containe
   - [AWS](#aws)
   - [Azure](#azure)
 - [Upgrade](#upgrade)
+- [Uninstall](#uninstall)
 - [Versioning policy](#versioning-policy)
 - [Contributing](#contributing)
 - [License](#license)
@@ -44,12 +45,13 @@ flowchart LR
 ## Prerequisites
 
 - Terraform or OpenTofu 1.10 or later.
+- Scalr provider 3.x, starting with 3.23.0, even for pools without mTLS.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 - Credentials for the cloud provider. On Azure, also set `ARM_SUBSCRIPTION_ID`.
 
 ## Quick start
 
-Add the module of your platform to your configuration and apply it. The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. Replace `v0.1.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases), and see [examples](examples) for a complete configuration of each platform.
+Add the module of your platform to your configuration and apply it. The apply creates the cloud resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. Replace `v0.2.0` with the latest tag from the [releases page](https://github.com/Scalr/terraform-scalr-serverless/releases), and see [examples](examples) for a complete configuration of each platform.
 
 ### AWS
 
@@ -66,7 +68,7 @@ terraform {
     }
     scalr = {
       source  = "scalr/scalr"
-      version = "~> 3.8"
+      version = "~> 3.23"
     }
   }
 }
@@ -76,7 +78,7 @@ provider "aws" {
 }
 
 module "scalr_serverless_agent_pool" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.1.0" # Pin a release tag
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//aws?ref=v0.2.0" # Pin a release tag
 
   agent_pool_name  = "aws-serverless" # Scalr pool name
   ecs_limit_cpu    = 4096             # CPU units per run, 1024 = 1 vCPU
@@ -122,7 +124,7 @@ terraform {
     }
     scalr = {
       source  = "scalr/scalr"
-      version = "~> 3.8"
+      version = "~> 3.23"
     }
   }
 }
@@ -133,7 +135,7 @@ provider "azurerm" {
 }
 
 module "scalr_serverless_agent_pool" {
-  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.1.0" # Pin a release tag
+  source = "git::https://github.com/Scalr/terraform-scalr-serverless.git//azure?ref=v0.2.0" # Pin a release tag
 
   name_prefix         = "scalr-acme"       # Globally unique name prefix
   azure_location      = "eastus"           # Azure region
@@ -168,7 +170,7 @@ See the [Azure guide](azure/README.md) for full documentation.
 
 ## Upgrade
 
-To get notified of new releases, watch this repository on GitHub and choose **Custom** > **Releases**. Scalr also shows a notice on the agent pool page when the serverless module version, reported by the [launcher](https://docs.scalr.io/docs/serverless-webhooks#launcher-requirements) in the `Scalr-Launcher-Version` response header, is out of date.
+To get notified of new releases, watch this repository on GitHub and choose **Custom** > **Releases**. Scalr shows a notice on the agent pool page if the [launcher](https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions) reports a version below the supported minimum or omits the `Scalr-Launcher-Version` header.
 
 To upgrade a deployment:
 
@@ -180,11 +182,21 @@ To upgrade from a release before 0.1.0, which you applied from a clone of this r
 
 Releases follow [Semantic Versioning](https://semver.org/). Before 1.0.0, a minor release can include breaking changes.
 
+## Uninstall
+
+Before you destroy a deployment, unlink its agent pool in Scalr. Scalr refuses to delete a pool that is the default pool of the account or of an environment, or is set on a workspace. The module does not manage these links, so `tofu destroy` cannot remove them.
+
+1. In Scalr, choose another default agent pool for the account and for each environment that uses this pool, and another pool for each workspace that sets it.
+2. Wait until the pool has no active runs.
+3. Run `tofu destroy`.
+
+If you skip step 1, the destroy deletes the agent pool token and then fails with an error such as `Agent pool ... is linked to environments`. The error shows only when the whole destroy ends, and the pool and the resources that depend on it remain. Unlink the pool and run `tofu destroy` again.
+
 ## Versioning policy
 
 The modules deploy the [Scalr Agent](https://docs.scalr.io/docs/agent-pools) from the [`scalr/agent`](https://hub.docker.com/r/scalr/agent) image. The agent is versioned independently from the modules.
 
-For production, choose an agent version when you set up the pool, and pin it with `agent_image_tag`. A new agent release can include breaking changes, so read the [Scalr Agent changelog](https://docs.scalr.io/docs/changelog) before you upgrade. To upgrade the agent, change the tag to a [newer release](https://hub.docker.com/r/scalr/agent/tags) and apply.
+For production, set `agent_image_tag` to a [release](https://hub.docker.com/r/scalr/agent/tags) or pin the exact image with `agent_image_digest = "sha256:<64 lowercase hex digits>"`. The digest takes precedence over the tag. Read the [Scalr Agent changelog](https://docs.scalr.io/docs/changelog) before changing the tag or digest and applying.
 
 With the default `latest`, which the quick start uses, the pool picks up new agent releases, including breaking ones, without a change on your side. On AWS, each run pulls the image. On Azure, the module imports it into the registry on the first apply of each day.
 

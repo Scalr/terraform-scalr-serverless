@@ -11,7 +11,8 @@ terraform {
       version = "~> 4.0"
     }
     scalr = {
-      source = "scalr/scalr"
+      source  = "scalr/scalr"
+      version = "~> 3.23"
     }
   }
 }

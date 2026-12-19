@@ -58,10 +58,25 @@ resource "azurerm_api_management_subscription" "webhook" {
   state               = "active"
 }
 
-resource "azurerm_role_assignment" "apim_job_contributor" {
-  scope                = azurerm_container_app_job.scalr_agent.id
-  role_definition_name = "Contributor"
-  principal_id         = azurerm_api_management.this.identity[0].principal_id
+# The built-in Container Apps Jobs Operator role also grants listSecrets through its action wildcard.
+resource "azurerm_role_definition" "apim_job_start" {
+  name  = "${var.name}-apim-job-start"
+  scope = var.resource_group_id
+
+  permissions {
+    actions = ["Microsoft.App/jobs/start/action"]
+  }
+}
+
+moved {
+  from = azurerm_role_assignment.apim_job_contributor
+  to   = azurerm_role_assignment.apim_job_start
+}
+
+resource "azurerm_role_assignment" "apim_job_start" {
+  scope              = azurerm_container_app_job.scalr_agent.id
+  role_definition_id = azurerm_role_definition.apim_job_start.role_definition_resource_id
+  principal_id       = azurerm_api_management.this.identity[0].principal_id
 }
 
 # --- Container Apps Environment & Job ---
@@ -99,17 +114,27 @@ resource "azurerm_container_app_environment_storage" "scalr_agent_cache" {
 
 locals {
   use_file_cache = var.storage_account_name != ""
-  use_registry   = var.registry_server != ""
-  cache_dir      = "/scalr-agent-cache"
+  has_tls_values = nonsensitive(var.tls != null)
+  tls_secret_ids = var.tls_key_vault == null ? {} : {
+    cert = var.tls_key_vault.cert_secret_id
+    key  = var.tls_key_vault.key_secret_id
+  }
+  tls_secret_names = {
+    cert = "scalr-agent-tls-cert"
+    key  = "scalr-agent-tls-key"
+  }
+  use_registry = var.registry_server != ""
+  cache_dir    = "/scalr-agent-cache"
 
   # var.agent_environment overrides these defaults; its validation keeps the token and single-run mode.
   agent_environment = merge(
     {
-      SCALR_URL              = var.scalr_url
       SCALR_AGENT_SINGLE     = "true"
       SCALR_AGENT_DRIVER     = "local"
       SCALR_AGENT_LOG_FORMAT = "json"
     },
+    # Without it, the agent takes the URL from the token, which points an mTLS pool to the mTLS host.
+    var.scalr_url != null ? { SCALR_URL = var.scalr_url } : {},
     local.use_file_cache ? {
       # The agent keeps software binaries and providers here, and points each run at them.
       SCALR_AGENT_CACHE_DIR = local.cache_dir
@@ -130,6 +155,10 @@ locals {
     }
     env = concat(
       [{ name = "SCALR_AGENT_TOKEN", secretRef = "scalr-token" }],
+      local.has_tls_values || var.tls_key_vault != null ? [
+        { name = "SCALR_AGENT_TLS_CERT", secretRef = local.tls_secret_names.cert },
+        { name = "SCALR_AGENT_TLS_KEY", secretRef = local.tls_secret_names.key },
+      ] : [],
       [for name, value in local.agent_environment : { name = name, value = value }],
     )
   }
@@ -182,13 +211,18 @@ locals {
           }</set-body>
           <authentication-managed-identity resource="https://management.azure.com/" />
         </send-request>
-        <return-response response-variable-name="job-response">
+        <return-response>
+          <set-status code="@(((IResponse)context.Variables[&quot;job-response&quot;]).StatusCode)" reason="Job start" />
+          <set-header name="Content-Type" exists-action="override">
+            <value>application/json</value>
+          </set-header>
           <set-header name="Scalr-Launcher-Type" exists-action="override">
             <value>${local.launcher_type}</value>
           </set-header>
           <set-header name="Scalr-Launcher-Version" exists-action="override">
             <value>${var.launcher_version}</value>
           </set-header>
+          <set-body>{}</set-body>
         </return-response>
       </inbound>
     </policies>
@@ -215,6 +249,22 @@ resource "terraform_data" "scalr_agent_cache_mounts" {
   input = local.use_file_cache ? ["scalr-agent-cache"] : []
 }
 
+# The identity the job reads the referenced Key Vault secrets with.
+resource "azurerm_user_assigned_identity" "tls" {
+  count               = var.tls_key_vault != null ? 1 : 0
+  name                = "${var.name}-agent-tls"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+}
+
+# Scoped to the two secrets: the run shares the container with the agent and can use the identity.
+resource "azurerm_role_assignment" "tls_key_vault" {
+  for_each             = local.tls_secret_ids
+  scope                = "${trimsuffix(var.tls_key_vault.key_vault_id, "/")}/secrets/${basename(each.value)}"
+  role_definition_name = "Key Vault Secrets User"
+  principal_id         = azurerm_user_assigned_identity.tls[0].principal_id
+}
+
 resource "azurerm_container_app_job" "scalr_agent" {
   name                         = "${var.name}-agent"
   location                     = var.location
@@ -229,7 +279,8 @@ resource "azurerm_container_app_job" "scalr_agent" {
     replica_completion_count = 1
   }
 
-  depends_on = [azurerm_container_app_environment_storage.providers_cache]
+  # The job reads the Key Vault secrets when it is created.
+  depends_on = [azurerm_container_app_environment_storage.providers_cache, azurerm_role_assignment.tls_key_vault]
 
   lifecycle {
     replace_triggered_by = [terraform_data.scalr_agent_cache_mounts]
@@ -249,6 +300,33 @@ resource "azurerm_container_app_job" "scalr_agent" {
   secret {
     name  = "scalr-token"
     value = var.scalr_agent_token
+  }
+
+  dynamic "identity" {
+    for_each = azurerm_user_assigned_identity.tls
+    content {
+      type         = "UserAssigned"
+      identity_ids = [identity.value.id]
+    }
+  }
+
+  # A versionless Key Vault secret ID is refreshed by Container Apps, and later executions use
+  # the new value.
+  dynamic "secret" {
+    for_each = local.tls_secret_ids
+    content {
+      name                = local.tls_secret_names[secret.key]
+      key_vault_secret_id = secret.value
+      identity            = azurerm_user_assigned_identity.tls[0].id
+    }
+  }
+
+  dynamic "secret" {
+    for_each = local.has_tls_values ? local.tls_secret_names : {}
+    content {
+      name  = secret.value
+      value = var.tls[secret.key]
+    }
   }
 
   dynamic "secret" {
