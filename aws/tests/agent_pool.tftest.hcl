@@ -7,6 +7,16 @@ mock_provider "scalr" {
   }
 }
 
+override_resource {
+  target = scalr_agent_pool_token.webhook
+  values = { token = "regular-host-token" }
+}
+
+override_resource {
+  target = scalr_agent_pool_token.mtls
+  values = { token = "mtls-host-token" }
+}
+
 # The real tls provider runs locally, and the scalr provider checks the CSR it creates.
 
 run "pool_without_mtls" {
@@ -17,8 +27,8 @@ run "pool_without_mtls" {
   }
 
   assert {
-    condition     = output.scalr_url == "https://example.scalr.io"
-    error_message = "A pool without mTLS must default to the account URL."
+    condition     = output.agent_token == "regular-host-token" && output.scalr_url == "https://example.scalr.io"
+    error_message = "A pool without mTLS must use the regular token and account URL."
   }
 
   assert {
@@ -52,8 +62,8 @@ run "turning_on_mtls_adds_an_mtls_token" {
   # A token created before enforcement points the agent to the regular host. The existing token
   # stays, so a failed apply leaves the pool with a working token.
   assert {
-    condition     = length(scalr_agent_pool_token.mtls) == 1
-    error_message = "Turning on mTLS must create a token after enforcement."
+    condition     = length(scalr_agent_pool_token.mtls) == 1 && output.agent_token == "mtls-host-token"
+    error_message = "Enabling mTLS must give agents the new token for the mTLS host."
   }
 
   assert {
@@ -148,7 +158,7 @@ run "switching_to_an_own_certificate_keeps_enforcement" {
   }
 
   assert {
-    condition     = length(scalr_agent_pool_mtls_certificate.agent) == 0
+    condition     = length(scalr_agent_pool_mtls_certificate.agent) == 0 && output.tls == null
     error_message = "With an own certificate, the module must not issue one."
   }
 
@@ -158,7 +168,7 @@ run "switching_to_an_own_certificate_keeps_enforcement" {
   }
 
   assert {
-    condition     = length(scalr_agent_pool_token.mtls) == 1
+    condition     = length(scalr_agent_pool_token.mtls) == 1 && output.agent_token == "mtls-host-token"
     error_message = "Switching the certificate source must keep the mTLS token."
   }
 }
@@ -168,6 +178,11 @@ run "turning_off_mtls_removes_the_mtls_token" {
 
   module {
     source = "../modules/scalr/agent-pool"
+  }
+
+  assert {
+    condition     = output.agent_token == "regular-host-token" && output.scalr_url == "https://example.scalr.io"
+    error_message = "Disabling mTLS must restore the original token and account URL."
   }
 
   assert {
