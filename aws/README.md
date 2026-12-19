@@ -281,7 +281,7 @@ The `scalr_agent_cache_throughput_mode` variable sets the EFS [throughput mode](
 
 - **Webhook**: API Gateway accepts a request only with the API key and from a [Scalr IP address](https://scalr.io/.well-known/allowlist.txt). `allow_all_ingress = true` drops the IP check and also allows inbound traffic to the agent tasks, so use it only for testing.
 - **Agent token**: stored in Secrets Manager. Values in `agent_environment` are plain text in the task definition, so do not put secrets there.
-- **Lambda role**: the function can start only the agent task definition, pass only the two roles of that task to ECS, and write only to its own log group.
+- **Lambda role**: the function can start only the agent task definition, tag only the tasks it starts, pass only the two roles of that task to ECS, and write only to its own log group.
 - **Network**: agent tasks run in public subnets with a public IP address and unrestricted outbound traffic.
 - **Runs**: a run executes in the agent container as the agent user. It can read the agent token and, with [agent mTLS](#agent-mtls), the private key, and use them to connect as an agent of the pool from another host. Use a separate pool for workloads that must not share them.
 - **Cache**: when enabled, all runs of the pool share it. EFS accepts NFS only from the agent task security group. See [Cache persistence](#cache-persistence).

@@ -18,7 +18,7 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 
 ### Changed
 
-- On AWS, the Lambda role allows only what the function uses: `ecs:RunTask` on the agent task definition, `iam:PassRole` on the two roles of that task, and writes to its own log group. It no longer allows `ecs:StopTask` or `ecs:DescribeTasks`.
+- On AWS, the Lambda role allows only what the function uses: `ecs:RunTask` on the agent task definition, `ecs:TagResource` on the tasks that `RunTask` starts, `iam:PassRole` on the two roles of that task, and writes to its own log group. It no longer allows `ecs:StopTask` or `ecs:DescribeTasks`.
 - On AWS, EFS accepts NFS only from the agent task security group.
 - On Azure, the webhook returns the job start status and `{}` without forwarding Azure response headers or error details.
 - Both launchers report `Scalr-Launcher-Version: 0.2.0`. The webhook API is unchanged. Launchers reporting `0.1.0` remain compatible.

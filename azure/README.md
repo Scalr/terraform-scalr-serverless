@@ -336,7 +336,7 @@ curl -s -X POST "$(tofu output -raw webhook_url)" \
   -H "Content-Type: application/json" -d '{}'
 ```
 
-A successful request returns `200` with the job execution ID. Each request starts a new execution.
+A successful request returns the `2xx` status of the job start and an empty JSON object, `{}`. Each request starts a new execution.
 
 ### Job starts but the agent picks up no run
 

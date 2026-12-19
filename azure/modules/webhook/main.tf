@@ -212,7 +212,7 @@ locals {
           <authentication-managed-identity resource="https://management.azure.com/" />
         </send-request>
         <return-response>
-          <set-status code='@(((IResponse)context.Variables["job-response"]).StatusCode)' reason="Job start" />
+          <set-status code="@(((IResponse)context.Variables[&quot;job-response&quot;]).StatusCode)" reason="Job start" />
           <set-header name="Content-Type" exists-action="override">
             <value>application/json</value>
           </set-header>
