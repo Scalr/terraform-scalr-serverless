@@ -25,7 +25,7 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 
 ### Fixed
 
-- On Azure, plans no longer try to re-enable tracing on the webhook subscription.
+- On Azure, plans no longer show recurring drift for `allow_tracing` on the webhook's API Management subscription.
 - On AWS, Lambda returns a JSON `502` response with launcher headers when ECS omits the task ARN.
 - On AWS, the module waits 90 seconds after creating or replacing EFS mount targets so the first run can resolve the cache hostname. Existing caches incur this delay once on upgrade.
 

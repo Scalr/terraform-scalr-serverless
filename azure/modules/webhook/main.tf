@@ -56,7 +56,9 @@ resource "azurerm_api_management_subscription" "webhook" {
   resource_group_name = var.resource_group_name
   display_name        = "Scalr Webhook"
   state               = "active"
-  allow_tracing       = false
+
+  # AzureRM reads false on refresh but defaults to true, causing a recurring plan diff.
+  allow_tracing = false
 }
 
 # The built-in Container Apps Jobs Operator role also grants listSecrets through its action wildcard.
