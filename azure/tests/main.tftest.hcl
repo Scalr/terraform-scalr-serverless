@@ -55,6 +55,11 @@ run "webhook_starts_a_single_run_agent" {
   }
 
   assert {
+    condition     = azurerm_api_management_subscription.webhook.allow_tracing == false
+    error_message = "The webhook subscription must keep tracing disabled to avoid drift."
+  }
+
+  assert {
     condition     = toset(one(azurerm_role_definition.apim_job_start.permissions).actions) == toset(["Microsoft.App/jobs/start/action"])
     error_message = "The webhook role must only allow starting the Container Apps Job."
   }
