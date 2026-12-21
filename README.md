@@ -45,7 +45,7 @@ flowchart LR
 ## Prerequisites
 
 - Terraform or OpenTofu 1.10 or later.
-- Scalr provider 3.x, starting with 3.23.0, even for pools without mTLS.
+- Scalr provider 3.x, starting with 3.23.0.
 - A Scalr account, its ID, and an API token, set for the Scalr provider, usually through `SCALR_HOSTNAME`, `SCALR_ACCOUNT_ID`, and `SCALR_TOKEN`.
 - Credentials for the cloud provider. On Azure, also set `ARM_SUBSCRIPTION_ID`.
 
@@ -120,7 +120,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.0"
+      version = "~> 4.17"
     }
     scalr = {
       source  = "scalr/scalr"

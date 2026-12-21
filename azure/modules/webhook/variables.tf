@@ -136,6 +136,12 @@ variable "tls" {
   sensitive = true
 }
 
+variable "log_analytics_workspace_id" {
+  description = "Resource ID of the Log Analytics workspace for agent logs. If unset, logs are available only while the job runs"
+  type        = string
+  default     = null
+}
+
 variable "tls_key_vault" {
   description = "Versionless Key Vault secret IDs of the PEM client certificate and private key, and the resource ID of their vault"
   type = object({

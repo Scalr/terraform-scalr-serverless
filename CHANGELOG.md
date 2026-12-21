@@ -7,13 +7,14 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 ### Breaking
 
 - On Azure, the deployment identity now needs permission to create a [custom role](azure/README.md#prerequisites) in the resource group. The module replaces API Management's Contributor assignment with permission to start the agent job. Webhooks can return `403` until the new assignment takes effect.
-- Use Scalr provider 3.x starting with 3.23.0, even if mTLS is off. If your lock file pins an older version, run `tofu init -upgrade` or `terraform init -upgrade`.
+- Both modules require Scalr provider 3.23.0 or later. The Azure module also requires AzureRM 4.17.0 or later. If your lock file pins an older version, run `tofu init -upgrade` or `terraform init -upgrade`.
 - Remove `SCALR_AGENT_TOKEN` and `SCALR_AGENT_SINGLE` from `agent_environment`. The modules now reject these names regardless of case.
 
 ### Added
 
 - Pin the agent image by SHA-256 digest with `agent_image_digest` on either platform.
-- Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` to have the module issue the certificate, or issue it manually and pass it to the module. The module replaces the key and the certificate it issues on the first apply after 70% of its lifetime has passed.
+- Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with Scalr Agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` for module-managed certificates and choose the lifetime with `scalr_agent_mtls_certificate_validity_days`. To supply your own certificate, use `scalr_agent_tls`, `scalr_agent_tls_secrets` (AWS), or `scalr_agent_tls_key_vault` (Azure).
+- On Azure, set [`log_analytics_workspace_id`](azure/README.md#agent-logs) to retain agent logs after a job execution ends.
 - On Azure, set [`docker_hub_credentials`](azure/README.md#agent-image) to avoid anonymous pull limits when importing the agent image.
 
 ### Changed

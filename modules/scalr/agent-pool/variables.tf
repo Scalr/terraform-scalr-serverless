@@ -44,3 +44,10 @@ variable "mtls_issue_certificate" {
     error_message = "mtls_issue_certificate needs mtls_enforced."
   }
 }
+
+variable "mtls_certificate_validity_days" {
+  description = "Validity period in days for the client certificate issued by this module"
+  type        = number
+  default     = 90
+  nullable    = false
+}

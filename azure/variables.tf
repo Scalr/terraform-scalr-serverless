@@ -42,6 +42,20 @@ variable "agent_image_tag" {
     condition     = can(regex("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", var.agent_image_tag))
     error_message = "agent_image_tag must be an image tag, such as x.y.z or latest."
   }
+
+  # Only a version tag, such as 1.17.0 or v1.17.0-rc1, can be checked. Other tags and a digest pass.
+  validation {
+    condition = (
+      var.agent_image_digest != null ||
+      !(var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_key_vault != null) ||
+      try(
+        tonumber(regex("^v?([0-9]+)\\.([0-9]+)(\\.[0-9]+)?(-[0-9A-Za-z.-]+)?$", var.agent_image_tag)[0]) * 1000 +
+        tonumber(regex("^v?([0-9]+)\\.([0-9]+)(\\.[0-9]+)?(-[0-9A-Za-z.-]+)?$", var.agent_image_tag)[1]) >= 1017,
+        true,
+      )
+    )
+    error_message = "For agent mTLS, set agent_image_tag to 1.17.0 or later."
+  }
 }
 
 variable "agent_image_digest" {
@@ -92,16 +106,43 @@ variable "job_timeout" {
   default     = 3600
 }
 
+variable "log_analytics_workspace_id" {
+  description = "Resource ID of the Log Analytics workspace that stores [agent logs](#agent-logs) after the job execution ends"
+  type        = string
+  default     = null
+}
+
 variable "agent_environment" {
   type        = map(string)
   description = "Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration)"
   default     = {}
+
+  validation {
+    condition = (
+      !(var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_key_vault != null) ||
+      # The agent reads its options regardless of case.
+      alltrue([
+        for name, value in var.agent_environment :
+        upper(name) != "SCALR_URL" || can(regex("^https://[a-z0-9-]+(\\.[a-z0-9-]+)*\\.mtls(\\.[a-z0-9-]+)+(:[0-9]+)?/?$", lower(value)))
+      ])
+    )
+    error_message = "With agent mTLS, remove SCALR_URL from agent_environment or set it to your account's mTLS URL, such as https://<account>.mtls.scalr.io."
+  }
 }
 
 variable "scalr_url" {
-  description = "Scalr URL the agent connects to. Defaults to `https://<account>.scalr.io` without mTLS. With mTLS, the agent uses the host from its pool token"
+  description = "Scalr URL for the agent. Without mTLS, the default is `https://<account>.scalr.io`. With mTLS, leave this unset or specify your account's mTLS URL"
   type        = string
   default     = null
+
+  validation {
+    condition = (
+      var.scalr_url == null ||
+      !(var.scalr_agent_mtls_enabled || nonsensitive(var.scalr_agent_tls != null) || var.scalr_agent_tls_key_vault != null) ||
+      can(regex("^https://[a-z0-9-]+(\\.[a-z0-9-]+)*\\.mtls(\\.[a-z0-9-]+)+(:[0-9]+)?/?$", lower(var.scalr_url)))
+    )
+    error_message = "With agent mTLS, leave scalr_url unset or set it to your account's mTLS URL, such as https://<account>.mtls.scalr.io."
+  }
 }
 
 variable "scalr_agent_cache_enabled" {
@@ -187,5 +228,22 @@ variable "scalr_agent_mtls_enabled" {
   validation {
     condition     = !var.scalr_agent_mtls_enabled || (var.scalr_agent_tls == null && var.scalr_agent_tls_key_vault == null)
     error_message = "scalr_agent_mtls_enabled issues the certificate. Do not set scalr_agent_tls or scalr_agent_tls_key_vault with it."
+  }
+}
+
+variable "scalr_agent_mtls_certificate_validity_days" {
+  type        = number
+  description = "Validity period in whole days (2 to 730) for certificates issued when `scalr_agent_mtls_enabled` is true. Changing this value replaces the certificate and key"
+  default     = 90
+  nullable    = false
+
+  # A one-day certificate would have less than the default 24-hour minimum left at signing.
+  validation {
+    condition = (
+      var.scalr_agent_mtls_certificate_validity_days >= 2 &&
+      var.scalr_agent_mtls_certificate_validity_days <= 730 &&
+      var.scalr_agent_mtls_certificate_validity_days % 1 == 0
+    )
+    error_message = "scalr_agent_mtls_certificate_validity_days must be a whole number from 2 to 730."
   }
 }

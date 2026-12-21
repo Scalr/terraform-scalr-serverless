@@ -95,7 +95,8 @@ module "agent_pool" {
     nonsensitive(var.scalr_agent_tls != null) ||
     var.scalr_agent_tls_secrets != null
   )
-  mtls_issue_certificate = var.scalr_agent_mtls_enabled
+  mtls_issue_certificate         = var.scalr_agent_mtls_enabled
+  mtls_certificate_validity_days = var.scalr_agent_mtls_certificate_validity_days
 
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.api_gateway.url

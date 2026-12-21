@@ -91,6 +91,11 @@ resource "azurerm_container_app_environment" "this" {
 
   infrastructure_subnet_id = var.subnet_id != "" ? var.subnet_id : null
 
+  # Without a workspace, Azure only streams the logs while an execution runs. On update, the
+  # provider keeps the current destination unless it is set.
+  log_analytics_workspace_id = var.log_analytics_workspace_id
+  logs_destination           = var.log_analytics_workspace_id != null ? "log-analytics" : null
+
   lifecycle {
     # Azure names the infrastructure resource group of an environment with a subnet and adds a
     # Consumption workload profile. Without this, every plan tries to clear them, and clearing the

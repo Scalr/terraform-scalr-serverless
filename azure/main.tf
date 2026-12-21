@@ -4,7 +4,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.0"
+      version = "~> 4.17"
     }
     scalr = {
       source  = "scalr/scalr"
@@ -84,7 +84,8 @@ module "agent_pool" {
     nonsensitive(var.scalr_agent_tls != null) ||
     var.scalr_agent_tls_key_vault != null
   )
-  mtls_issue_certificate = var.scalr_agent_mtls_enabled
+  mtls_issue_certificate         = var.scalr_agent_mtls_enabled
+  mtls_certificate_validity_days = var.scalr_agent_mtls_certificate_validity_days
 
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.webhook.url
@@ -122,6 +123,7 @@ module "webhook" {
   storage_account_key          = one(module.storage[*].storage_account_key)
   scalr_agent_cache_share_name = one(module.storage[*].scalr_agent_cache_share_name)
   job_timeout                  = var.job_timeout
+  log_analytics_workspace_id   = var.log_analytics_workspace_id
   agent_environment            = var.agent_environment
   launcher_version             = local.launcher_version
 

@@ -139,6 +139,36 @@ run "renewal_replaces_the_key_and_keeps_the_pool" {
   }
 }
 
+run "changing_the_lifetime_renews_the_certificate" {
+  command = apply
+
+  module {
+    source = "../modules/scalr/agent-pool"
+  }
+
+  variables {
+    mtls_enforced                  = true
+    mtls_issue_certificate         = true
+    mtls_certificate_validity_days = 7
+    issued_key                     = run.renewal_replaces_the_key_and_keeps_the_pool.tls.key
+  }
+
+  assert {
+    condition     = output.tls.key != var.issued_key
+    error_message = "Changing the certificate lifetime must issue a new key."
+  }
+
+  assert {
+    condition     = scalr_agent_pool_mtls_certificate.agent[0].not_valid_after == timeadd(time_rotating.agent_certificate[0].rfc3339, "168h")
+    error_message = "The replacement certificate must be valid for the requested seven days."
+  }
+
+  assert {
+    condition     = time_rotating.agent_certificate[0].rotation_rfc3339 == timeadd(time_rotating.agent_certificate[0].rfc3339, "117h36m")
+    error_message = "Renewal must start at 70% of the lifetime, even between whole hours."
+  }
+}
+
 run "switching_to_an_own_certificate_keeps_enforcement" {
   command = apply
 

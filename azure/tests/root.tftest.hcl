@@ -73,7 +73,63 @@ run "agent_mtls_plans_with_a_module_issued_certificate" {
   command = plan
 
   variables {
+    scalr_agent_mtls_enabled                   = true
+    scalr_agent_mtls_certificate_validity_days = 7
+  }
+}
+
+run "agent_mtls_rejects_invalid_certificate_validity_days" {
+  command = plan
+
+  variables {
+    scalr_agent_mtls_enabled                   = true
+    scalr_agent_mtls_certificate_validity_days = 731
+  }
+
+  expect_failures = [var.scalr_agent_mtls_certificate_validity_days]
+}
+
+run "agent_mtls_plans_with_agent_1_17_and_the_mtls_host" {
+  command = plan
+
+  variables {
     scalr_agent_mtls_enabled = true
+    agent_image_tag          = "1.17.0"
+    scalr_url                = "https://example.mtls.scalr.io"
+  }
+}
+
+# An older agent ignores the certificate options, and the mTLS host rejects it.
+run "agent_mtls_rejects_an_agent_before_1_17" {
+  command = plan
+
+  variables {
+    scalr_agent_mtls_enabled = true
+    agent_image_tag          = "v1.16.0-rc1"
+  }
+
+  expect_failures = [var.agent_image_tag]
+}
+
+# The regular host rejects the agents of a pool with mTLS enforcement.
+run "agent_mtls_rejects_the_regular_scalr_url" {
+  command = plan
+
+  variables {
+    scalr_agent_mtls_enabled = true
+    scalr_url                = "https://example.scalr.io?host=example.mtls.scalr.io"
+    agent_environment        = { Scalr_Url = "https://example.scalr.io" }
+  }
+
+  expect_failures = [var.scalr_url, var.agent_environment]
+}
+
+run "agent_mtls_skips_a_tag_that_is_not_a_version" {
+  command = plan
+
+  variables {
+    scalr_agent_mtls_enabled = true
+    agent_image_tag          = "1.2platform-202612"
   }
 }
 

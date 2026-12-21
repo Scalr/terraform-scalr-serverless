@@ -122,7 +122,7 @@ module "scalr_serverless_agent_pool" {
 
 To apply on your machine, sign in with the AWS CLI, for example with `aws sso login`, and set `AWS_PROFILE`.
 
-To apply in a Scalr workspace, link to the workspace:
+To deploy from a Scalr workspace, link the following provider configurations to it.
 
 - An [AWS provider configuration](https://docs.scalr.io/docs/aws).
 - A [Scalr provider configuration](https://docs.scalr.io/docs/scalr) with a token that has the `agent-pools:create`, `agent-pools:read`, `agent-pools:update`, and `agent-pools:delete` permissions at the account scope. The module creates an account agent pool and its token, which the workspace's own token cannot do.
@@ -155,29 +155,34 @@ For production, choose a release with `agent_image_tag = "x.y.z"` or pin the exa
 
 With [agent mTLS](https://docs.scalr.io/docs/mtls), the agent pool accepts only agents that present a client certificate issued for that pool. The module turns on mTLS enforcement for the pool and passes the certificate and its private key in PEM format to the agent container as the `SCALR_AGENT_TLS_CERT` and `SCALR_AGENT_TLS_KEY` secrets.
 
-Agent mTLS needs agent 1.17.0 or later. An older agent ignores these options and cannot connect to the mTLS host. See also the Scalr [requirements](https://docs.scalr.io/docs/mtls#requirements).
+Agent mTLS requires the [Enterprise plan](https://docs.scalr.io/docs/mtls#requirements) and Scalr Agent 1.17.0 or later. If you set `scalr_url`, use your account's mTLS URL, such as `https://<account>.mtls.scalr.io`.
 
-Set one of these inputs. Each of them turns on mTLS:
+Choose one of these module inputs to enable mTLS.
 
 | Input | Certificate | Where the private key is kept |
 | --- | --- | --- |
-| `scalr_agent_mtls_enabled` | The module issues it in the same apply and renews it on an apply after 70% of its lifetime has passed | The Terraform state and Secrets Manager |
+| `scalr_agent_mtls_enabled` | The module requests and renews the certificate | The Terraform state and Secrets Manager |
 | `scalr_agent_tls` | You issue and rotate it, and pass the PEM values | The Terraform state and Secrets Manager |
 | `scalr_agent_tls_secrets` | You issue and rotate it, and store it in Secrets Manager | Only your Secrets Manager secrets |
 
-Scalr refuses to turn on mTLS enforcement while agents without a client certificate are online. Apply an mTLS input when no runs are in progress.
+Switching between the mTLS inputs keeps enforcement on. Removing all of them turns enforcement off.
+
+Before enabling mTLS or renewing the certificate, wait until the pool has no queued or active runs. Scalr checks only connected agents when enabling mTLS. A run waiting for approval has no connected agent, so the apply stage can stall without an error if Scalr rejects the next agent. Cancel any stalled run and start a new one.
 
 ### Certificate issued by the module
 
-Set `scalr_agent_mtls_enabled = true` and apply. In one apply, the module creates a private key and a CSR, has Scalr sign the CSR, and turns on mTLS enforcement for the pool.
+Set `scalr_agent_mtls_enabled = true` and apply the pool configuration. The module accepts 2 to 730 whole days for `scalr_agent_mtls_certificate_validity_days`. Scalr checks any stricter limits at signing.
 
-The certificate is valid for 90 days. The first apply after 70% of that lifetime has passed renews it: the module issues a new key and certificate and revokes the old certificate.
+Schedule recurring applies of the pool configuration at intervals shorter than 30% of the certificate's lifetime. A weekly schedule works for the default 90-day lifetime.
 
-Apply the module regularly, for example with a weekly scheduled run of its workspace. The renewal then happens before Scalr starts to warn about the certificate, at 80% of its lifetime. Without an apply, the certificate expires, and agents cannot connect until you apply the module.
+- The module renews the certificate on the first apply after **70%** of its lifetime has passed. Without a successful apply, the certificate expires and agents can no longer connect.
+- At **80%**, Scalr shows a warning on the pool's **Certificates** tab if an agent used the certificate in the last 30 days.
 
-A renewal revokes the certificate that running agents use. Apply the module when no runs are in progress on the pool, and do not run that apply on this agent pool.
+Changing the lifetime also triggers renewal. Each renewal generates a new private key and revokes the old certificate.
 
-To renew the certificate earlier, or when its private key may be compromised, start a new 90-day period:
+#### Force certificate renewal
+
+Revocation alone does not trigger renewal. To replace a revoked certificate and its key, run this command from the directory that contains the pool configuration.
 
 ```shell
 tofu apply -replace='module.agent_pool.time_rotating.agent_certificate[0]'
@@ -229,25 +234,15 @@ Nothing renews a certificate that you issue manually. Note when it expires, whic
 
 Verify that a new run uses the new certificate. Wait for all runs started with the old certificate to finish, then revoke it on the **Certificates** tab.
 
-### Pool token and Scalr URL
-
-Leave `scalr_url` unset. With an mTLS input, the module gives the agents a pool token that holds the mTLS host of the account, such as `https://<account>.mtls.scalr.io`.
-
-Switching between the mTLS inputs keeps enforcement on. Removing all of them turns enforcement off.
-
 ### Recover from a failed apply
 
-- **Signing the certificate or turning on enforcement fails.** The agents keep connecting without mTLS. If Scalr reports agents without a client certificate, apply again when no runs are in progress.
+- **Scalr cannot sign the certificate or enable mTLS.** Agents continue to connect without mTLS. The error `Non-mTLS agents were found in this agent pool` lists agents without certificates. If the list includes the agent deploying the module, move its workspace to another agent pool and retry.
 - **The apply fails after enforcement is on.** Agents cannot connect until an apply completes. Fix the cause and apply again, or remove the mTLS inputs and apply to turn enforcement off.
 - **Enforcement is already on for the pool**, for example turned on in Scalr. The apply fails. Import the enforcement, then apply again:
 
   ```shell
   tofu import 'module.agent_pool.scalr_agent_pool_mtls_enforcement.webhook[0]' <agent-pool-id>
   ```
-
-### Access to the private key
-
-Runs execute in the agent container as the agent user, so they can read the private key. Use separate pools and certificates for workloads that must not share it.
 
 ## Cache persistence
 
@@ -283,7 +278,7 @@ The `scalr_agent_cache_throughput_mode` variable sets the EFS [throughput mode](
 - **Agent token**: stored in Secrets Manager. Values in `agent_environment` are plain text in the task definition, so do not put secrets there.
 - **Lambda role**: the function can start only the agent task definition, tag only the tasks it starts, pass only the two roles of that task to ECS, and write only to its own log group.
 - **Network**: agent tasks run in public subnets with a public IP address and unrestricted outbound traffic.
-- **Runs**: a run executes in the agent container as the agent user. It can read the agent token and, with [agent mTLS](#agent-mtls), the private key, and use them to connect as an agent of the pool from another host. Use a separate pool for workloads that must not share them.
+- **Runs** share the agent container. With Scalr Agent 1.17.0 or later, runs do not inherit the pool token or private key as environment variables. On older versions, runs may still read the pool token from the agent's environment. Use separate pools and certificates for workloads that must not share credentials.
 - **Cache**: when enabled, all runs of the pool share it. EFS accepts NFS only from the agent task security group. See [Cache persistence](#cache-persistence).
 
 ## Cost estimate
@@ -367,15 +362,17 @@ aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn> \
   --query 'tasks[].{task: stoppedReason, containers: containers[].reason}'
 ```
 
-Check that the tag or digest exists in `agent_image_registry`, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. The agent logs are in CloudWatch:
-
-```shell
-aws logs filter-log-events --log-group-name /ecs/scalr-agent-pool-cluster
-```
+Check that the tag or digest exists in `agent_image_registry`, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. If the container started, check the [agent logs in CloudWatch](https://docs.scalr.io/docs/troubleshooting#aws-fargate).
 
 ### Agent exits right after it starts
 
 The agent log says `already taken, canceled or finished`. The run was canceled, or another agent took the task, before this container connected. This is expected, and the container stops instead of waiting idle.
+
+### Agent cannot connect to a pool with mTLS
+
+If Scalr rejects the agent, the run can stall in **Planning** or **Applying** without an error. Look up the [agent log](https://docs.scalr.io/docs/troubleshooting#aws-fargate) message in [mTLS troubleshooting](https://docs.scalr.io/docs/mtls#troubleshooting). Cancel the stalled run, fix the cause, then start a new run.
+
+For a revoked certificate issued by the module, [force certificate renewal](#force-certificate-renewal).
 
 ### First run is slow with the cache enabled
 
@@ -436,13 +433,14 @@ The agent downloads OpenTofu or Terraform and the providers into the empty EFS c
 | vpc_name | VPC name. The network and cache resource names start with it | `"scalr-agent"` |
 | ecs_task_stop_timeout | Seconds ECS waits for the agent to stop before it kills the container | `120` |
 | agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
-| scalr_url | Scalr URL the agent connects to. Defaults to `https://<account>.scalr.io` without mTLS. With mTLS, the agent uses the host from its pool token | `null` |
+| scalr_url | Scalr URL for the agent. Without mTLS, the default is `https://<account>.scalr.io`. With mTLS, leave this unset or specify your account's mTLS URL | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
 | scalr_agent_cache_throughput_mode | EFS [throughput mode](https://docs.aws.amazon.com/efs/latest/ug/performance.html#throughput-modes) of the agent cache: `elastic`, `bursting`, or `provisioned` | `"elastic"` |
 | scalr_agent_cache_provisioned_throughput | EFS throughput of the agent cache in MiB/s. Required with the `provisioned` mode | `null` |
 | scalr_agent_tls | PEM client certificate and private key for [agent mTLS](#agent-mtls). The module stores them in Secrets Manager. They are also kept in the Terraform state | `null` |
 | scalr_agent_tls_secrets | Existing Secrets Manager secrets with the PEM client certificate and private key for [agent mTLS](#agent-mtls), and the customer-managed KMS key that encrypts them, if any. Agents started after a secret changes use the new value | `null` |
 | scalr_agent_mtls_enabled | Require an mTLS client certificate from the agents of the pool, and issue one for them in the same apply. See [Agent mTLS](#agent-mtls) | `false` |
+| scalr_agent_mtls_certificate_validity_days | Validity period in whole days (2 to 730) for certificates issued when `scalr_agent_mtls_enabled` is true. Changing this value replaces the certificate and key | `90` |
 
 ### Outputs
 

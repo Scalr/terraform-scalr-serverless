@@ -45,18 +45,19 @@ resource "scalr_agent_pool_mtls_enforcement" "webhook" {
 }
 
 locals {
-  mtls_certificate_lifetime_hours = 90 * 24
-  # Scalr warns about a certificate once 80% of its lifetime has passed. The renewal starts
-  # before that, so a module applied every week renews the certificate before the warning.
-  mtls_certificate_renew_after_share = 0.7
+  mtls_certificate_validity_hours = var.mtls_certificate_validity_days * 24
 }
 
-# Nothing renews a certificate between applies. This period ends once 70% of the certificate
-# lifetime has passed, and the first apply after that starts a new period, which replaces the key
-# and the certificate.
 resource "time_rotating" "agent_certificate" {
-  count          = var.mtls_issue_certificate ? 1 : 0
-  rotation_hours = floor(local.mtls_certificate_lifetime_hours * local.mtls_certificate_renew_after_share)
+  count = var.mtls_issue_certificate ? 1 : 0
+
+  # Minutes keep the 70% threshold exact for any whole number of days.
+  rotation_minutes = local.mtls_certificate_validity_hours * 60 * 0.7
+
+  # Restart the period on a lifetime change. Existing 90-day certificates have no triggers.
+  triggers = var.mtls_certificate_validity_days == 90 ? null : {
+    validity_days = var.mtls_certificate_validity_days
+  }
 }
 
 # The time provider drops an ended period from the state, which replace_triggered_by cannot follow.
@@ -90,7 +91,7 @@ resource "scalr_agent_pool_mtls_certificate" "agent" {
   count           = var.mtls_issue_certificate ? 1 : 0
   agent_pool_id   = scalr_agent_pool.webhook.id
   csr_pem         = tls_cert_request.agent[0].cert_request_pem
-  not_valid_after = timeadd(time_rotating.agent_certificate[0].rfc3339, "${local.mtls_certificate_lifetime_hours}h")
+  not_valid_after = timeadd(time_rotating.agent_certificate[0].rfc3339, "${local.mtls_certificate_validity_hours}h")
 
   # Keeps the old certificate active if signing the new one fails.
   lifecycle {
