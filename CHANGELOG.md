@@ -14,7 +14,7 @@ Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can
 
 - Pin the agent image by SHA-256 digest with `agent_image_digest` on either platform.
 - Enable agent mTLS on [AWS](aws/README.md#agent-mtls) or [Azure](azure/README.md#agent-mtls) with Scalr Agent 1.17.0 or later. Set `scalr_agent_mtls_enabled = true` for module-managed certificates and choose the lifetime with `scalr_agent_mtls_certificate_validity_days`. To supply your own certificate, use `scalr_agent_tls`, `scalr_agent_tls_secrets` (AWS), or `scalr_agent_tls_key_vault` (Azure).
-- On Azure, set [`log_analytics_workspace_id`](azure/README.md#agent-logs) to retain agent logs after a job execution ends.
+- On Azure, set [`log_analytics_workspace_id`](azure/README.md#agent-logs-are-missing-after-the-job-ends) to retain agent logs after a job execution ends.
 - On Azure, set [`docker_hub_credentials`](azure/README.md#agent-image) to avoid anonymous pull limits when importing the agent image.
 
 ### Changed

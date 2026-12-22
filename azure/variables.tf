@@ -107,7 +107,7 @@ variable "job_timeout" {
 }
 
 variable "log_analytics_workspace_id" {
-  description = "Resource ID of the Log Analytics workspace that stores [agent logs](#agent-logs) after the job execution ends"
+  description = "To keep a history of agent logs, specify the resource ID of a Log Analytics workspace. By default, the module does not retain logs for completed jobs"
   type        = string
   default     = null
 }

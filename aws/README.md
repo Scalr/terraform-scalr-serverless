@@ -362,7 +362,7 @@ aws ecs describe-tasks --cluster scalr-agent-pool-cluster --tasks <task-arn> \
   --query 'tasks[].{task: stoppedReason, containers: containers[].reason}'
 ```
 
-Check that the tag or digest exists in `agent_image_registry`, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. If the container started, check the [agent logs in CloudWatch](https://docs.scalr.io/docs/troubleshooting#aws-fargate).
+Check that the tag or digest exists in `agent_image_registry`, and raise `ecs_limit_cpu` or `ecs_limit_memory` if the task ran out of memory. If the container started, check the agent logs in CloudWatch under `/ecs/<ecs_cluster_name>`.
 
 ### Agent exits right after it starts
 
@@ -370,7 +370,7 @@ The agent log says `already taken, canceled or finished`. The run was canceled, 
 
 ### Agent cannot connect to a pool with mTLS
 
-If Scalr rejects the agent, the run can stall in **Planning** or **Applying** without an error. Look up the [agent log](https://docs.scalr.io/docs/troubleshooting#aws-fargate) message in [mTLS troubleshooting](https://docs.scalr.io/docs/mtls#troubleshooting). Cancel the stalled run, fix the cause, then start a new run.
+If Scalr rejects the agent, the run can stall in **Planning** or **Applying** without an error. Find the error in the CloudWatch agent logs and look it up in [mTLS troubleshooting](https://docs.scalr.io/docs/mtls#troubleshooting). Cancel the stalled run, fix the cause, then start a new run.
 
 For a revoked certificate issued by the module, [force certificate renewal](#force-certificate-renewal).
 

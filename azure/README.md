@@ -309,9 +309,9 @@ output "api_key" {
 
 The other commands use the default resource names. Replace them if you set `resource_group_name` or `name_prefix`.
 
-### Agent logs
+### Agent logs are missing after the job ends
 
-By default, you can [read the agent logs](https://docs.scalr.io/docs/troubleshooting#azure-container-apps-jobs) only while the job runs. To retain them, set `log_analytics_workspace_id` to the resource ID of a Log Analytics workspace and apply the pool configuration.
+By default, you can read agent logs only while the job runs. To retain logs for future runs, set `log_analytics_workspace_id` to the resource ID of a Log Analytics workspace and apply the pool configuration.
 
 ### Apply fails while importing the agent image
 
@@ -341,7 +341,7 @@ A successful request returns the `2xx` status of the job start and an empty JSON
 
 ### Job starts but the agent picks up no run
 
-Check the [agent log](https://docs.scalr.io/docs/troubleshooting#azure-container-apps-jobs) for an invalid pool token, an incorrect Scalr URL, or a connection failure.
+Check the agent log for an invalid pool token, an incorrect Scalr URL, or a connection failure.
 
 Check that `SCALR_AGENT_TOKEN` references the `scalr-token` job secret. Without mTLS, check that `SCALR_URL` points to your Scalr account.
 
@@ -365,7 +365,7 @@ az containerapp job stop \
 
 ### Agent cannot connect to a pool with mTLS
 
-If Scalr rejects the agent, the run can stall in **Planning** or **Applying** without an error. Look up the [agent log](https://docs.scalr.io/docs/troubleshooting#azure-container-apps-jobs) message in [mTLS troubleshooting](https://docs.scalr.io/docs/mtls#troubleshooting). Cancel the stalled run, fix the cause, then start a new run.
+If Scalr rejects the agent, the run can stall in **Planning** or **Applying** without an error. Look up the agent log message in [mTLS troubleshooting](https://docs.scalr.io/docs/mtls#troubleshooting). Cancel the stalled run, fix the cause, then start a new run.
 
 For a revoked certificate issued by the module, [force certificate renewal](#force-certificate-renewal).
 
@@ -414,7 +414,7 @@ The agent downloads OpenTofu or Terraform and the providers into the empty Azure
 | container_cpu | CPU cores per job execution | `4` |
 | container_memory_gb | Memory (GB) per job execution. Container Apps requires 2 GB per CPU core | `8` |
 | job_timeout | Seconds a job execution can run before Container Apps stops it | `3600` |
-| log_analytics_workspace_id | Resource ID of the Log Analytics workspace that stores [agent logs](#agent-logs) after the job execution ends | `null` |
+| log_analytics_workspace_id | To keep a history of agent logs, specify the resource ID of a Log Analytics workspace. By default, the module does not retain logs for completed jobs | `null` |
 | agent_environment | Extra environment variables for the agent container, such as [agent options](https://docs.scalr.io/docs/configuration). The values are stored in plain text. See [Agent configuration](#agent-configuration) | `{}` |
 | scalr_url | Scalr URL for the agent. Without mTLS, the default is `https://<account>.scalr.io`. With mTLS, leave this unset or specify your account's mTLS URL | `null` |
 | scalr_agent_cache_enabled | Keep the agent cache on a persistent volume shared by all runs of the pool. See [Cache persistence](#cache-persistence) | `false` |
