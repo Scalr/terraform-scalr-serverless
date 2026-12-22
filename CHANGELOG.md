@@ -2,9 +2,11 @@
 
 Changes apply to both AWS and Azure unless noted. Before 1.0, minor releases can include breaking changes.
 
-## [0.2.0](https://github.com/Scalr/terraform-scalr-serverless/tree/v0.2.0) (Unreleased)
+## [0.2.0](https://github.com/Scalr/terraform-scalr-serverless/tree/v0.2.0) (2026-12-22)
 
 ### Breaking
+
+For existing pools, follow the [upgrade guide](docs/UPGRADE-0.2.0.md).
 
 - On Azure, the deployment identity now needs permission to create a [custom role](azure/README.md#prerequisites) in the resource group. The module replaces API Management's Contributor assignment with permission to start the agent job. Webhooks can return `403` until the new assignment takes effect.
 - Both modules require Scalr provider 3.23.0 or later. The Azure module also requires AzureRM 4.17.0 or later. If your lock file pins an older version, run `tofu init -upgrade` or `terraform init -upgrade`.
