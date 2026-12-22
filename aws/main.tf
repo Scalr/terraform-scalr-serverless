@@ -8,7 +8,8 @@ terraform {
       version = "~> 5.76"
     }
     scalr = {
-      source = "scalr/scalr"
+      source  = "scalr/scalr"
+      version = "~> 3.23"
     }
     http = {
       source  = "hashicorp/http"
@@ -61,7 +62,7 @@ module "efs" {
 
   name                   = var.vpc_name
   vpc_id                 = module.networking.vpc_id
-  vpc_cidr               = "10.0.0.0/16"
+  task_security_group_id = module.ecs.security_group_id
   subnet_ids             = module.networking.public_subnet_ids
   throughput_mode        = var.scalr_agent_cache_throughput_mode
   provisioned_throughput = var.scalr_agent_cache_provisioned_throughput
@@ -73,6 +74,7 @@ module "lambda" {
   subnet_ids        = module.networking.public_subnet_ids
   cluster_name      = module.ecs.cluster_name
   task_definition   = var.ecs_task_name
+  task_role_arns    = module.ecs.task_role_arns
   container_name    = module.ecs.container_name
   security_group_id = module.ecs.security_group_id
   function_name     = var.lambda_function_name
@@ -86,6 +88,15 @@ module "lambda" {
 module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
+
+  # Switching certificate sources must keep enforcement on.
+  mtls_enforced = (
+    var.scalr_agent_mtls_enabled ||
+    nonsensitive(var.scalr_agent_tls != null) ||
+    var.scalr_agent_tls_secrets != null
+  )
+  mtls_issue_certificate         = var.scalr_agent_mtls_enabled
+  mtls_certificate_validity_days = var.scalr_agent_mtls_certificate_validity_days
 
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.api_gateway.url
@@ -103,18 +114,29 @@ module "agent_pool" {
   ]
 }
 
+locals {
+  agent_image = (
+    var.agent_image_digest == null
+    ? "${var.agent_image_registry}:${var.agent_image_tag}"
+    : "${var.agent_image_registry}@${var.agent_image_digest}"
+  )
+}
+
 module "ecs" {
   source            = "./modules/ecs"
   vpc_id            = module.networking.vpc_id
   allow_all_ingress = var.allow_all_ingress
   limit_cpu         = var.ecs_limit_cpu
   limit_memory      = var.ecs_limit_memory
-  image             = "${var.agent_image_registry}:${var.agent_image_tag}"
+  image             = local.agent_image
   cluster_name      = var.ecs_cluster_name
   task_name         = var.ecs_task_name
   scalr_url         = module.agent_pool.scalr_url
   scalr_agent_token = module.agent_pool.agent_token
   agent_environment = var.agent_environment
+
+  tls         = var.scalr_agent_mtls_enabled ? module.agent_pool.tls : var.scalr_agent_tls
+  tls_secrets = var.scalr_agent_tls_secrets
 
   security_group_name = var.ecs_security_group_name
   task_stop_timeout   = var.ecs_task_stop_timeout

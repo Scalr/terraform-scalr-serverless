@@ -4,10 +4,11 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.0"
+      version = "~> 4.17"
     }
     scalr = {
-      source = "scalr/scalr"
+      source  = "scalr/scalr"
+      version = "~> 3.23"
     }
   }
 }
@@ -15,13 +16,19 @@ terraform {
 locals {
   # The launcher contract version the webhook implements, reported in the Scalr-Launcher-Version
   # response header. See https://docs.scalr.io/docs/serverless-webhooks#launcher-contract-versions.
-  launcher_version = "0.1.0"
+  launcher_version = "0.2.0"
   # A repository without a registry host is on Docker Hub.
   agent_image_repository = (
     can(regex("^([^/]*[.:][^/]*|localhost)/", var.agent_image_registry))
     ? var.agent_image_registry
     : "docker.io/${var.agent_image_registry}"
   )
+  agent_image = (
+    var.agent_image_digest == null
+    ? "${local.agent_image_repository}:${var.agent_image_tag}"
+    : "${local.agent_image_repository}@${var.agent_image_digest}"
+  )
+  registry_credentials = startswith(lower(local.agent_image_repository), "docker.io/") ? var.docker_hub_credentials : null
 }
 
 module "resource_group" {
@@ -61,14 +68,24 @@ module "registry" {
   name                = var.name_prefix
   location            = var.azure_location
   resource_group_name = module.resource_group.name
-  source_image        = "${local.agent_image_repository}:${var.agent_image_tag}"
+  source_image        = local.agent_image
+  source_credentials  = local.registry_credentials
   # The first apply of a day imports latest again.
-  refresh_key = var.agent_image_tag == "latest" ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
+  refresh_key = endswith(local.agent_image, ":latest") ? formatdate("YYYY-MM-DD", plantimestamp()) : ""
 }
 
 module "agent_pool" {
   source    = "../modules/scalr/agent-pool"
   scalr_url = var.scalr_url
+
+  # Switching certificate sources must keep enforcement on.
+  mtls_enforced = (
+    var.scalr_agent_mtls_enabled ||
+    nonsensitive(var.scalr_agent_tls != null) ||
+    var.scalr_agent_tls_key_vault != null
+  )
+  mtls_issue_certificate         = var.scalr_agent_mtls_enabled
+  mtls_certificate_validity_days = var.scalr_agent_mtls_certificate_validity_days
 
   agent_pool_name = var.agent_pool_name
   webhook_url     = module.webhook.url
@@ -92,6 +109,7 @@ module "webhook" {
   name                         = var.name_prefix
   location                     = var.azure_location
   resource_group_name          = module.resource_group.name
+  resource_group_id            = module.resource_group.id
   subnet_id                    = module.networking.subnet_id
   container_image              = module.registry.image
   registry_server              = module.registry.login_server
@@ -105,6 +123,10 @@ module "webhook" {
   storage_account_key          = one(module.storage[*].storage_account_key)
   scalr_agent_cache_share_name = one(module.storage[*].scalr_agent_cache_share_name)
   job_timeout                  = var.job_timeout
+  log_analytics_workspace_id   = var.log_analytics_workspace_id
   agent_environment            = var.agent_environment
   launcher_version             = local.launcher_version
+
+  tls           = var.scalr_agent_mtls_enabled ? module.agent_pool.tls : var.scalr_agent_tls
+  tls_key_vault = var.scalr_agent_tls_key_vault
 }

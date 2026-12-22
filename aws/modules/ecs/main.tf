@@ -65,19 +65,62 @@ resource "aws_secretsmanager_secret_version" "scalr_agent_token" {
   secret_string = var.scalr_agent_token
 }
 
+# The certificate and key may be unknown until apply, but their names are fixed.
+resource "aws_secretsmanager_secret" "tls" {
+  for_each    = nonsensitive(var.tls != null) ? toset(["cert", "key"]) : toset([])
+  name_prefix = "${var.task_name}-tls-${each.key}-"
+}
+
+resource "aws_secretsmanager_secret_version" "tls" {
+  for_each      = aws_secretsmanager_secret.tls
+  secret_id     = each.value.id
+  secret_string = var.tls[each.key]
+}
+
+locals {
+  tls_secret_arns = var.tls_secrets != null ? {
+    cert = var.tls_secrets.cert_secret_arn
+    key  = var.tls_secrets.key_secret_arn
+  } : { for name, secret in aws_secretsmanager_secret.tls : name => secret.arn }
+
+  agent_secret_arns = merge(
+    { SCALR_AGENT_TOKEN = aws_secretsmanager_secret.scalr_agent_token.arn },
+    { for name, arn in local.tls_secret_arns : "SCALR_AGENT_TLS_${upper(name)}" => arn },
+  )
+
+  # Pin the managed certificate and key together so a task cannot mix versions during rotation.
+  agent_secret_refs = merge(local.agent_secret_arns, {
+    for name, version in aws_secretsmanager_secret_version.tls :
+    "SCALR_AGENT_TLS_${upper(name)}" => "${local.tls_secret_arns[name]}:::${version.version_id}"
+  })
+
+  # Preserve the single ARN in existing policies. JSON keeps the two branches the same type.
+  secret_resources_json = (
+    length(local.tls_secret_arns) == 0
+    ? jsonencode(aws_secretsmanager_secret.scalr_agent_token.arn)
+    : jsonencode(values(local.agent_secret_arns))
+  )
+}
+
 resource "aws_iam_role_policy" "ecs_task_execution_secrets" {
   name = "${var.task_name}-secrets-policy"
   role = aws_iam_role.ecs_task_execution_role.id
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
+    Statement = concat([
       {
         Effect   = "Allow"
         Action   = "secretsmanager:GetSecretValue"
-        Resource = aws_secretsmanager_secret.scalr_agent_token.arn
+        Resource = jsondecode(local.secret_resources_json)
       }
-    ]
+      ], try(var.tls_secrets.kms_key_arn, null) != null ? [
+      {
+        Effect   = "Allow"
+        Action   = "kms:Decrypt"
+        Resource = var.tls_secrets.kms_key_arn
+      }
+    ] : [])
   })
 }
 
@@ -136,11 +179,12 @@ locals {
   # var.agent_environment overrides these defaults; its validation keeps the token and single-run mode.
   agent_environment = merge(
     {
-      SCALR_URL              = var.scalr_url
       SCALR_AGENT_SINGLE     = "true"
       SCALR_AGENT_DRIVER     = "local"
       SCALR_AGENT_LOG_FORMAT = "json"
     },
+    # Without it, the agent takes the URL from the token, which points an mTLS pool to the mTLS host.
+    var.scalr_url != null ? { SCALR_URL = var.scalr_url } : {},
     var.efs_file_system_id != null ? {
       # The agent keeps software binaries and providers here, and points each run at them.
       SCALR_AGENT_CACHE_DIR = "/scalr-agent-cache"
@@ -157,6 +201,17 @@ resource "aws_ecs_task_definition" "webhook" {
   memory                   = var.limit_memory
   execution_role_arn       = aws_iam_role.ecs_task_execution_role.arn
   task_role_arn            = aws_iam_role.ecs_task_role.arn
+
+  # Lambda launches the latest active revision. Keep the current one until ECS can read the new secrets.
+  depends_on = [
+    aws_secretsmanager_secret_version.scalr_agent_token,
+    aws_secretsmanager_secret_version.tls,
+    aws_iam_role_policy.ecs_task_execution_secrets,
+  ]
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   dynamic "volume" {
     for_each = var.efs_file_system_id != null ? [1] : []
@@ -181,12 +236,7 @@ resource "aws_ecs_task_definition" "webhook" {
       image     = var.image
       essential = true
 
-      secrets = [
-        {
-          name      = "SCALR_AGENT_TOKEN"
-          valueFrom = aws_secretsmanager_secret.scalr_agent_token.arn
-        }
-      ]
+      secrets = [for name, ref in local.agent_secret_refs : { name = name, valueFrom = ref }]
 
       environment = [for name, value in local.agent_environment : { name = name, value = value }]
 
