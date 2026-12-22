@@ -127,6 +127,9 @@ To deploy from a Scalr workspace, link the following provider configurations to 
 - An [AWS provider configuration](https://docs.scalr.io/docs/aws).
 - A [Scalr provider configuration](https://docs.scalr.io/docs/scalr) with a token that has the `agent-pools:create`, `agent-pools:read`, `agent-pools:update`, and `agent-pools:delete` permissions at the account scope. The module creates an account agent pool and its token, which the workspace's own token cannot do.
 
+> [!WARNING]
+> If you deploy from a Scalr workspace, use Scalr-managed runners or a separate agent pool for installation and all future operations so the workspace can still run if the pool it manages goes offline.
+
 The apply creates the AWS resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. The provider's `region` selects the AWS region. For a second deployment in the same AWS account, set unique `ecs_cluster_name`, `ecs_task_name`, `lambda_function_name`, and `vpc_name`. Scalr agent pool names are unique in a Scalr account, so also set a unique `agent_pool_name`. A complete configuration is in [examples/aws](../examples/aws/main.tf).
 
 To upgrade a deployment, see [Upgrade](../README.md#upgrade).

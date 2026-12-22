@@ -110,6 +110,9 @@ To deploy from a Scalr workspace, link the following provider configurations to 
 - An [Azure provider configuration](https://docs.scalr.io/docs/azure) with **Export provider configuration as shell variables into the run pipeline** enabled. The image import signs the Azure CLI in with these variables.
 - A [Scalr provider configuration](https://docs.scalr.io/docs/scalr) with a token that has the `agent-pools:create`, `agent-pools:read`, `agent-pools:update`, and `agent-pools:delete` permissions at the account scope. The module creates an account agent pool and its token, which the workspace's own token cannot do.
 
+> [!WARNING]
+> If you deploy from a Scalr workspace, use Scalr-managed runners or a separate agent pool for installation and all future operations so the workspace can still run if the pool it manages goes offline.
+
 The apply creates the Azure resources and the Scalr agent pool, and registers the webhook endpoint with Scalr. API Management, the registry, and the storage account need names that are unique across Azure, so choose a `name_prefix` of your own. Scalr agent pool names are unique in a Scalr account, so set a unique `agent_pool_name` for a second deployment. A complete configuration is in [examples/azure](../examples/azure/main.tf).
 
 The first apply takes 10 to 15 minutes because APIM provisioning is slow. Later applies take a few minutes.
